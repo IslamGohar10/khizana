@@ -1,0 +1,52 @@
+name: Android release
+
+# يعمل عند رفع وسم نسخة مثل v1.0.0، فيبني APK موقّعاً وينشره في صفحة Releases
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run android:sync
+
+      - name: Build signed APK
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KHIZANA_KEYSTORE_BASE64 }}
+          KHIZANA_KEYSTORE_PASSWORD: ${{ secrets.KHIZANA_KEYSTORE_PASSWORD }}
+          KHIZANA_KEY_ALIAS: ${{ secrets.KHIZANA_KEY_ALIAS }}
+          KHIZANA_KEY_PASSWORD: ${{ secrets.KHIZANA_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Signing secrets are missing (see README)"; exit 1; }
+          export KHIZANA_KEYSTORE="$RUNNER_TEMP/khizana.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KHIZANA_KEYSTORE"
+          export VERSION_NAME="${GITHUB_REF_NAME#v}" VERSION_CODE="$GITHUB_RUN_NUMBER"
+          bash gradlew assembleRelease --no-daemon
+          rm "$KHIZANA_KEYSTORE"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="khizana-${GITHUB_REF_NAME}.apk"
+          mv android/app/build/outputs/apk/release/app-release.apk "$apk"
+          gh release create "$GITHUB_REF_NAME" "$apk" --title "الخزانة الجوهرية $GITHUB_REF_NAME" --generate-notes
