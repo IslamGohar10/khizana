@@ -25,20 +25,30 @@ export async function saveFile(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** تطبيق أندرويد: لا يعمل فيه التنزيل، فيُكتب الملف في ذاكرة التطبيق المؤقتة ثم يُفتح للمشاركة أو الحفظ. */
+/** تطبيق أندرويد: لا يعمل فيه التنزيل، فيُكتب الملف في ذاكرة التطبيق المؤقتة ثم يُفتح للمشاركة أو الحفظ.
+ *  يُكتب على قطع لأن تحويل نسخة احتياطية كبيرة إلى نص واحد يستنفد ذاكرة الهاتف. */
 async function shareNative(blob: Blob, name: string) {
-  const data = await new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve((r.result as string).split(',', 2)[1]);
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
-  const { uri } = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache });
+  const CHUNK = 3 * 1024 * 1024; // من مضاعفات 3 حتى لا تظهر "=" داخل نص base64
+  let uri = '';
+  for (let start = 0; start === 0 || start < blob.size; start += CHUNK) {
+    const data = await toBase64(blob.slice(start, start + CHUNK));
+    if (start === 0) uri = (await Filesystem.writeFile({ path: name, data, directory: Directory.Cache })).uri;
+    else await Filesystem.appendFile({ path: name, data, directory: Directory.Cache });
+  }
   try {
     await Share.share({ title: name, files: [uri] });
   } catch (e) {
     if (!/cancel/i.test(String((e as Error).message))) throw e; // المستخدم أغلق القائمة
   }
+}
+
+function toBase64(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve((r.result as string).split(',', 2)[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
 }
 
 export const dateStamp = () => new Date().toISOString().slice(0, 10);

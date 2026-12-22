@@ -35,6 +35,13 @@
         </provider>
     </application>
 
+    <!-- Android 11+ hides other apps unless declared: without this the camera button opens the gallery -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

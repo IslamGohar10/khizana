@@ -64,6 +64,25 @@ describe('backup / restore', () => {
     expect(target.getState().books).toHaveLength(2);
   });
 
+  it('كتابان بنفس العنوان والمؤلف في النسخة يُستعادان معاً، ومرة واحدة فقط', async () => {
+    const source = await sampleLib();
+    const fiqh = source.getState().sections[0].id;
+    await source.saveBook({ title: 'المغني', author: 'ابن قدامة', sectionId: fiqh, edition: '2', status: 0 });
+    const zip = await createBackup(source);
+
+    const target = await newLib();
+    expect(await restoreBackup(target, zip)).toMatchObject({ added: 3, duplicates: 0 });
+    expect(target.getState().books.filter((b) => b.title === 'المغني')).toHaveLength(2);
+    expect(await restoreBackup(target, zip)).toMatchObject({ added: 0, duplicates: 3 });
+
+    // استعادة توقفت بعد الطبعة الأولى: الإعادة تضيف الباقي فقط
+    const partial = await newLib();
+    const sec = await partial.addItem('sections', 'الفقه');
+    await partial.saveBook({ title: 'المغني', author: 'ابن قدامة', sectionId: sec, status: 0 });
+    expect(await restoreBackup(partial, zip)).toMatchObject({ added: 2, duplicates: 1 });
+    expect(partial.getState().books).toHaveLength(3);
+  });
+
   it('يرفض الملفات غير الصالحة دون تغيير المكتبة', async () => {
     const target = await newLib();
     const bad = [

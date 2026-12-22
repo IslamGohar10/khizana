@@ -167,7 +167,13 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     }
   }
 
-  const seen = new Set(lib.getState().books.map((b) => `${b.titleNorm}\u0000${b.authorNorm}`));
+  // عدد الموجود من كل عنوان+مؤلف: تُتخطّى من النسخة نسخٌ بعدده فقط، فتبقى الطبعات المتعددة المحفوظة عمداً
+  // وتكون إعادة الاستعادة بعد انقطاعها آمنة
+  const existing = new Map<string, number>();
+  for (const b of lib.getState().books) {
+    const k = `${b.titleNorm}\u0000${b.authorNorm}`;
+    existing.set(k, (existing.get(k) ?? 0) + 1);
+  }
   for (const b of raw.books as Record<string, unknown>[]) {
     const title = str(b?.title);
     const author = str(b?.author);
@@ -177,7 +183,9 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
       continue;
     }
     const key = `${normalizeArabic(title)}\u0000${normalizeArabic(author)}`;
-    if (seen.has(key)) {
+    const left = existing.get(key) ?? 0;
+    if (left > 0) {
+      existing.set(key, left - 1);
       summary.duplicates++;
       continue;
     }
@@ -209,7 +217,6 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
       image,
       createdAt,
     );
-    seen.add(key);
     summary.added++;
   }
   return summary;
