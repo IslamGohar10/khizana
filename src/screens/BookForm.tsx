@@ -178,11 +178,11 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
           <div className="image-buttons">
             <label className="text-btn">
               <Icon name="camera" /> الكاميرا
-              <input type="file" accept="image/*" capture="environment" onChange={pickImage} hidden />
+              <input type="file" accept="image/*" capture="environment" onChange={pickImage} className="file-input" />
             </label>
             <label className="text-btn">
               <Icon name="image" /> المعرض
-              <input type="file" accept="image/*" onChange={pickImage} hidden />
+              <input type="file" accept="image/*" onChange={pickImage} className="file-input" />
             </label>
             {(preview || showsOldImage) && (
               <button type="button" className="text-btn" onClick={removeImage}>

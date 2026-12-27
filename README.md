@@ -8,7 +8,7 @@ A website for cataloguing a personal book library, in Arabic and right-to-left. 
 - **On this PC:** open the same link, or run `npm run build` and open `dist/index.html`. Offline mode and installing don't work from a local file.
 - **While developing:** run `npm run dev`, then open http://localhost:5173.
 
-The library is stored in the browser on each device only, and clearing the browser's data deletes it. **Make regular backups** (Settings → إنشاء نسخة احتياطية) and keep the ZIP somewhere safe, such as Google Drive.
+The library opens in one window at a time; a second window waits until the first is closed. The library is stored in the browser on each device only, and clearing the browser's data deletes it. **Make regular backups** (المزيد → النسخ الاحتياطي والتصدير) and keep the ZIP somewhere safe, such as Google Drive.
 
 ## Features
 
@@ -21,11 +21,15 @@ The library is stored in the browser on each device only, and clearing the brows
 | Sections: add, rename, and delete only when no book uses them. Near-duplicate names are blocked. | Done |
 | Units (وحدات), each with its own shelves (أرفف): a map with book counts, the books on each shelf, add, rename, and delete when empty | Done |
 | Page count, and four statuses: غير مقروء, قيد القراءة, تم تصفحه, مقروء | Done |
+| Home page: continue reading, counts, quick actions, latest notes, and a reminder when the last backup is more than 30 days old | Done |
+| Reading sessions: a timer that survives closing the app, sessions entered by hand, progress per book (per volume for multi-volume books), history and 7-day totals | Done |
+| Notes (الفوائد) and poetry and prose selections (المختارات): text or a cropped photo, topic, volume and page, comment, search and topic filter. Deleting a book keeps its notes with the book's title and author. | Done |
+| Share a note as an image, with an option to include your comment | Done, not yet tried on a phone |
 | Light, dark and automatic themes. Amiri and Cairo fonts are bundled, so they work offline. | Done |
 | Statistics: totals (books, volumes, covers), by status, by section, by unit | Done |
-| Excel export (.xlsx, right-to-left, frozen header, filters) | Done |
-| Backup: a ZIP with `data.json` and all cover images | Done |
-| Restore **merges** into the current library: books with the same title and author are skipped, and lists are matched by name. Running it again after an interruption is safe. | Done |
+| Excel export (.xlsx, right-to-left, frozen header, filters): one sheet for books, one for notes and selections | Done |
+| Backup: a ZIP with `data.json`, sessions and notes included, and all images | Done |
+| Restore **merges** into the current library: books with the same title and author are skipped, lists are matched by name, and sessions and notes already present are skipped. Running it again after an interruption is safe. | Done |
 | Install on a phone and work offline (PWA: `public/manifest.webmanifest`, `public/sw.js`) | Done, needs HTTPS hosting |
 | Android app (Capacitor): a signed APK is built by GitHub Actions for each version tag | Done, not yet built or tried on a phone |
 
@@ -80,13 +84,15 @@ In the app, backups and Excel files open Android's share menu, where you can sav
 
 - `src/lib/arabic.ts`: `normalizeArabic()`. Every search and every stored search field goes through it.
 - `src/lib/library.ts`: pure functions for search, filtering, sorting, the duplicate check and name checks.
+- `src/lib/reading.ts`: pure functions for sessions: progress, the next page, validation.
+- `src/lib/notes.ts`: note types, validation and search.
 - `src/lib/store.ts`: `Library`, the IndexedDB storage (database `khizana`; the version is `DB_VERSION` in `upgrade.ts`) plus an in-memory copy that the screens read.
 - `src/lib/upgrade.ts`: converts data saved by older versions. The database upgrade and the restore of old backups both use it.
 - `src/lib/*.test.ts`: tests, using `fake-indexeddb`.
-- `src/app/`: the hash router (`#/book/12`), React context, shared UI, image resizing and the theme.
+- `src/app/`: the hash router (`#/book/12`), React context, shared UI, image resizing and cropping, the image drawn for sharing, and the theme.
 - `src/lib/backup.ts`: backup (writes a ZIP with no compression) and restore (merge, with every field validated).
 - `src/lib/excel.ts`: builds the .xlsx file directly as XML in a ZIP.
-- `src/screens/`: the books list, details, form, shelves, sections, statistics and settings screens.
+- `src/screens/`: one file per screen or group of screens: home, books, reading, notes, shelves, sections, statistics, backup and settings.
 - `public/sw.js`: the offline cache. It answers from the cache first and updates in the background, so a new version appears the launch after it was downloaded.
 - `.github/workflows/deploy.yml`: tests, builds and publishes to GitHub Pages on every push to `main`.
 - `.github/workflows/android.yml`: builds the signed APK and creates a GitHub release for each `v*` tag.

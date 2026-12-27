@@ -969,6 +969,22 @@ button.book-row {
   line-height: 1.4;
 }
 
+/* مخفي عن العين فقط، حتى يصل إليه من يستخدم لوحة المفاتيح */
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+label:has(> .file-input) {
+  position: relative;
+}
+label:has(> .file-input:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 /* ---------- الفوائد ---------- */
 
 .quote,

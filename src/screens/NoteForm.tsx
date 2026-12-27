@@ -117,7 +117,7 @@ export function NoteForm({ id, start }: { id?: number; start?: NewNote }) {
       topic: optional(form.topic),
       bookId: book?.id,
       source: book ? undefined : optional(form.source),
-      writer: optional(form.writer),
+      writer: kind === 'benefit' && book ? undefined : optional(form.writer), // الحقل مخفي، والمؤلف من الكتاب
       volume: parseCount(form.volume),
       page: parseCount(form.page),
       comment: optional(form.comment),
@@ -253,11 +253,11 @@ export function NoteForm({ id, start }: { id?: number; start?: NewNote }) {
           <div className="image-buttons">
             <label className="text-btn">
               <Icon name="camera" /> الكاميرا
-              <input type="file" accept="image/*" capture="environment" onChange={pickFile} hidden />
+              <input type="file" accept="image/*" capture="environment" onChange={pickFile} className="file-input" />
             </label>
             <label className="text-btn">
               <Icon name="image" /> المعرض
-              <input type="file" accept="image/*" onChange={pickFile} hidden />
+              <input type="file" accept="image/*" onChange={pickFile} className="file-input" />
             </label>
             {(preview || oldImage) && (
               <button type="button" className="text-btn" onClick={removeImage}>

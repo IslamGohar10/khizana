@@ -105,6 +105,10 @@ export function useUnsaved(dirty: boolean, closeOpen?: () => boolean): () => voi
 }
 
 let current = location.hash;
+// ترتيب كل صفحة في السجل، لنعرف هل كان الانتقال رجوعاً أم إلى صفحة جديدة
+const indexOf = (state: unknown): number | undefined => (state as { index?: number } | null)?.index;
+let index = indexOf(history.state) ?? 0;
+history.replaceState({ index }, '');
 
 export function useRoute(): Route {
   const [hash, setHash] = useState(current);
@@ -112,10 +116,15 @@ export function useRoute(): Route {
     const onChange = () => {
       if (location.hash === current) return;
       if (leaveGuard && !leaveGuard()) {
-        history.pushState(null, '', current || '#/'); // ابقَ في الشاشة الحالية
+        // ابقَ في الشاشة الحالية، دون ترك الصفحة المرفوضة خلفها في السجل
+        if ((indexOf(history.state) ?? Infinity) < index) history.pushState({ index }, '', current || '#/');
+        else history.back();
         return;
       }
       current = location.hash;
+      const known = indexOf(history.state);
+      index = known ?? index + 1;
+      if (known === undefined) history.replaceState({ index }, '');
       setHash(current);
       window.scrollTo(0, 0);
     };

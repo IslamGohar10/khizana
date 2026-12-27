@@ -71,6 +71,7 @@ export async function createBackup(lib: Library): Promise<Blob> {
 
 // ---------- قراءة ملف ZIP ----------
 
+const MAX32 = 0xffffffff;
 type EntryReader = () => Promise<Blob>;
 
 /** يقرأ فهرس ملف ZIP ويعيد قارئاً لكل ملف فيه. */
@@ -89,9 +90,19 @@ export async function readZip(file: Blob): Promise<Map<string, EntryReader>> {
     }
   }
   if (eocd < 0) throw invalid();
-  const count = tail.getUint16(eocd + 10, true);
-  const cdSize = tail.getUint32(eocd + 12, true);
-  const cdOffset = tail.getUint32(eocd + 16, true);
+  let count = tail.getUint16(eocd + 10, true);
+  let cdSize = tail.getUint32(eocd + 12, true);
+  let cdOffset = tail.getUint32(eocd + 16, true);
+  const u64 = (v: DataView, at: number) => Number(v.getBigUint64(at, true));
+  // ZIP64: نسخة أكبر من 4GB أو فيها أكثر من 65,535 ملفاً، وأرقامها الحقيقية في سجل يسبق النهاية
+  if ((count === 0xffff || cdOffset === MAX32) && eocd >= 20 && tail.getUint32(eocd - 20, true) === 0x07064b50) {
+    const at = u64(tail, eocd - 12);
+    const end = await bytes(at, at + 56);
+    if (end.byteLength < 56 || end.getUint32(0, true) !== 0x06064b50) throw invalid();
+    count = u64(end, 32);
+    cdSize = u64(end, 40);
+    cdOffset = u64(end, 48);
+  }
   if (cdOffset + cdSize > file.size) throw invalid();
 
   const cd = await bytes(cdOffset, cdOffset + cdSize);
@@ -101,12 +112,26 @@ export async function readZip(file: Blob): Promise<Map<string, EntryReader>> {
   for (let n = 0; n < count; n++) {
     if (p + 46 > cd.byteLength || cd.getUint32(p, true) !== 0x02014b50) throw invalid();
     const method = cd.getUint16(p + 10, true);
-    const compSize = cd.getUint32(p + 20, true);
+    let compSize = cd.getUint32(p + 20, true);
     const nameLen = cd.getUint16(p + 28, true);
     const extraLen = cd.getUint16(p + 30, true);
     const commentLen = cd.getUint16(p + 32, true);
-    const localOffset = cd.getUint32(p + 42, true);
+    let localOffset = cd.getUint32(p + 42, true);
     const name = decoder.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLen));
+    // ZIP64: القيم التي لا تسعها 32 بت مكتوبة بالترتيب في الحقل الإضافي رقم 1
+    const extraEnd = Math.min(p + 46 + nameLen + extraLen, cd.byteLength);
+    for (let x = p + 46 + nameLen; x + 4 <= extraEnd; x += 4 + cd.getUint16(x + 2, true)) {
+      if (cd.getUint16(x, true) !== 1) continue;
+      let at = x + 4;
+      const next = () => {
+        if (at + 8 > extraEnd) throw invalid();
+        return u64(cd, (at += 8) - 8);
+      };
+      if (cd.getUint32(p + 24, true) === MAX32) next(); // الحجم الأصلي، لا نحتاج إليه
+      if (compSize === MAX32) compSize = next();
+      if (localOffset === MAX32) localOffset = next();
+      break;
+    }
     p += 46 + nameLen + extraLen + commentLen;
 
     entries.set(name, async () => {

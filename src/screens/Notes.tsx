@@ -155,7 +155,7 @@ export function ShareNote({ id }: { id: number }) {
   const lib = useLibrary();
   const { note, book } = useNote(id);
   const [withComment, setWithComment] = useState(false);
-  const [image, setImage] = useState<{ blob: Blob; url: string }>();
+  const [image, setImage] = useState<{ blob: Blob; url: string; withComment: boolean }>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -165,7 +165,7 @@ export function ShareNote({ id }: { id: number }) {
     guarded(async () => {
       const photo = note.imageId ? await lib.getImage(note.imageId) : undefined;
       const blob = await renderNote(note, noteSource(note, book), photo, withComment ? note.comment : undefined);
-      if (live) setImage({ blob, url: (url = URL.createObjectURL(blob)) });
+      if (live) setImage({ blob, url: (url = URL.createObjectURL(blob)), withComment });
     });
     return () => {
       live = false;
@@ -191,7 +191,7 @@ export function ShareNote({ id }: { id: number }) {
             <input type="checkbox" role="switch" checked={withComment} onChange={(e) => setWithComment(e.target.checked)} />
           </label>
         )}
-        <button className="btn" onClick={share} disabled={!image || busy}>
+        <button className="btn" onClick={share} disabled={image?.withComment !== withComment || busy}>
           <Icon name="share" /> مشاركة
         </button>
       </div>

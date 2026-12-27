@@ -316,8 +316,8 @@ export const toDateInput = (ms: number) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
-/** ظهر اليوم المختار. تاريخ فارغ يعيد NaN. */
-export const fromDateInput = (value: string) => new Date(`${value}T12:00:00`).getTime();
+/** الآن إن كان التاريخ اليوم، حتى تأتي الجلسة بعد جلسات اليوم السابقة، وإلا ظهر ذلك اليوم. تاريخ فارغ يعيد NaN. */
+export const fromDateInput = (value: string, now = Date.now()) => (value === toDateInput(now) ? now : new Date(`${value}T12:00:00`).getTime());
 
 export const dayLabel = (ms: number) => {
   const yesterday = new Date();

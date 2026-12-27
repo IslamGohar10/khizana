@@ -76,7 +76,7 @@ export class Library {
       db.getAll('notes'),
       db.get('meta', 'timer'),
     ]);
-    return new Library(db, { books, sections: sortItems(sections), bookcases: sortItems(bookcases), shelves: sortItems(shelves), sessions, notes, timer });
+    return new Library(db, { books, sections: sortItems(sections), bookcases: sortItems(bookcases), shelves: sortItems(shelves), sessions, notes, timer: books.some((b) => b.id === timer?.bookId) ? timer : undefined });
   }
 
   close() {

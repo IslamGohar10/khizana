@@ -2,14 +2,14 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
-/** يحفظ الملف على الجهاز. في التطبيق المثبّت على الهاتف تُستخدم قائمة المشاركة (التنزيل لا يعمل فيه على iPhone).
+/** يحفظ الملف على الجهاز. على الحاسوب يُنزَّل دائماً. في التطبيق المثبّت على الهاتف تُستخدم قائمة المشاركة (التنزيل لا يعمل فيه على iPhone).
  *  [share] يفتح قائمة المشاركة في متصفح الهاتف أيضاً. يعيد false إن أغلق المستخدم القائمة دون إرسال. */
 export async function saveFile(blob: Blob, name: string, share = false): Promise<boolean> {
   if (Capacitor.isNativePlatform()) return shareNative(blob, name);
   const file = new File([blob], name, { type: blob.type });
   const installed = matchMedia('(display-mode: standalone)').matches;
-  const phone = share && matchMedia('(pointer: coarse)').matches;
-  if ((installed || phone) && navigator.canShare?.({ files: [file] })) {
+  const phone = matchMedia('(pointer: coarse)').matches;
+  if (phone && (installed || share) && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
       return true;

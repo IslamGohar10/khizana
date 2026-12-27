@@ -3,8 +3,9 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { openDB } from 'idb';
 import { afterEach, describe, expect, it } from 'vitest';
 import { wrapText } from '../app/shareImage';
+import { fromDateInput, toDateInput } from '../app/ui';
 import { countOf } from './arabic';
-import { createBackup, restoreBackup } from './backup';
+import { createBackup, readZip, restoreBackup } from './backup';
 import { buildXlsx } from './excel';
 import { backupReminder } from './library';
 import { UserFacingError, type Session } from './models';
@@ -253,4 +254,19 @@ it('تقسيم نص صورة المشاركة على أسطر', () => {
   expect(wrap('سطر\n\nآخر')).toEqual(['سطر', '', 'آخر']);
   expect(wrap('كلمةطويلةجدابلامسافات').every((l) => l.length <= 10)).toBe(true);
   expect(wrap('كلمةطويلةجدابلامسافات').join('')).toBe('كلمةطويلةجدابلامسافات');
+});
+
+it('جلسة يدوية بتاريخ اليوم تأتي بعد جلسات اليوم السابقة', () => {
+  const now = new Date(2026, 11, 20, 20).getTime();
+  expect(fromDateInput(toDateInput(now), now)).toBe(now);
+  expect(fromDateInput('2026-12-19', now)).toBe(new Date(2026, 11, 19, 12).getTime());
+  expect(fromDateInput('', now)).toBeNaN();
+});
+
+it('نسخة فيها أكثر من 65,535 ملفاً تُقرأ كاملة (ZIP64)', async () => {
+  const files: Record<string, Uint8Array> = {};
+  for (let i = 0; i < 65_540; i++) files[`f${i}`] = new Uint8Array([i % 256]);
+  const entries = await readZip(new Blob([zipSync(files, { level: 0 }) as Uint8Array<ArrayBuffer>]));
+  expect(entries.size).toBe(65_540);
+  expect(new Uint8Array(await (await entries.get('f65539')!()).arrayBuffer())).toEqual(new Uint8Array([65_539 % 256]));
 });

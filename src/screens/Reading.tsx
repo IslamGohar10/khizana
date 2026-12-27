@@ -268,7 +268,7 @@ interface SessionFields {
   date: string;
 }
 /** ما كُتب في نموذج الإنهاء، ليبقى عند الذهاب لإضافة فائدة والرجوع. */
-let finishDraft: { start: number; fields: SessionFields } | undefined;
+let finishDraft: { start: number; fields: SessionFields; minutesEdited: boolean } | undefined;
 
 export function FinishSession() {
   const { timer, books, sessions } = useLibraryState();
@@ -304,10 +304,12 @@ const Missing = ({ text }: { text: string }) => (
 function SessionForm({ book, sessions, old, timerStart }: { book: Book; sessions: Session[]; old?: Session; timerStart?: number }) {
   const lib = useLibrary();
   const multi = (book.volumes ?? 1) > 1;
+  const draft = finishDraft?.start === timerStart ? finishDraft : undefined;
   const [fields, setFields] = useState<SessionFields>(() => {
-    if (timerStart !== undefined && finishDraft?.start === timerStart) return finishDraft.fields;
-    const next = nextStart(book, sessions);
     const minutes = timerStart === undefined ? old?.minutes : Math.round((Date.now() - timerStart) / 60_000) || undefined;
+    // الوقت يستمر بعد كتابة المسودة، فتُحسب المدة من جديد ما لم يكتبها المستخدم
+    if (draft) return draft.minutesEdited ? draft.fields : { ...draft.fields, minutes: ar(minutes ?? '') };
+    const next = nextStart(book, sessions);
     return {
       volume: ar((old ? old.volume : next.volume) ?? ''),
       from: ar((old ? old.from : next.from) ?? ''),
@@ -327,7 +329,7 @@ function SessionForm({ book, sessions, old, timerStart }: { book: Book; sessions
     // تغيير المجلد يقترح صفحة البداية فيه، ما لم يكتبها المستخدم
     if (patch.volume !== undefined && !fromEdited) f.from = ar(nextStart(book, sessions, parseCount(f.volume) || 1).from ?? '');
     if (patch.from !== undefined) setFromEdited(true);
-    if (timerStart !== undefined) finishDraft = { start: timerStart, fields: f };
+    if (timerStart !== undefined) finishDraft = { start: timerStart, fields: f, minutesEdited: patch.minutes !== undefined || !!draft?.minutesEdited };
     setFields(f);
     setErrors({});
     setDirty(true);

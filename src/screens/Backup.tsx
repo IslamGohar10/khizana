@@ -78,7 +78,7 @@ export function Backup() {
               <strong>استعادة نسخة احتياطية</strong>
               <small className="muted">تُدمج مع مكتبتك الحالية دون حذف شيء.</small>
             </span>
-            <input type="file" accept=".zip,application/zip" onChange={restore} disabled={!!busy} hidden />
+            <input type="file" accept=".zip,application/zip" onChange={restore} disabled={!!busy} className="file-input" />
           </label>
           <button className="action" onClick={exportExcel} disabled={!!busy || (!state.books.length && !state.notes.length)}>
             <Icon name="chart" />
