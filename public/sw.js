@@ -1,10 +1,9 @@
 // Service worker: keeps the site working offline once it has been opened.
 // Strategy: answer from the cache immediately, refresh the cache in the background.
 // A new version therefore shows up on the launch after it was downloaded.
-const CACHE = 'khizana-v1';
+const CACHE = 'khizana-v2';
 const FILES = [
   './',
-  './index.html',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -29,8 +28,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  // Every page of the app is index.html (routes live in the #hash).
-  const key = request.mode === 'navigate' ? './index.html' : request;
+  // Every page of the app is './' (routes live in the #hash). Not './index.html': Cloudflare redirects it,
+  // and browsers refuse a cached redirect as a page.
+  const key = request.mode === 'navigate' ? './' : request;
 
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
