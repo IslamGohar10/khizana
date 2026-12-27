@@ -50,7 +50,7 @@ export function Home() {
                 <span className="book-text">
                   <strong>{current.title}</strong>
                   <span>{current.author}</span>
-                  <ProgressLine book={current} sessions={sessions.get(current.id)} />
+                  <ProgressLine book={current} sessions={sessions.get(current.id)} large />
                 </span>
               </a>
               <button className="btn" onClick={async () => (await startReading(lib, current.id)) && (location.hash = '#/timer')}>

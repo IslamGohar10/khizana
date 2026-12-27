@@ -60,7 +60,7 @@ export function BookDetails({ id }: { id: number }) {
         <h2 className="book-title">{book.title}</h2>
         <p className="book-author">{book.author}</p>
 
-        {sessions.length > 0 && <ProgressLine book={book} sessions={sessions} />}
+        {sessions.length > 0 && <ProgressLine book={book} sessions={sessions} large />}
         <button className="btn" onClick={async () => (await startReading(lib, id)) && (location.hash = '#/timer')}>
           <Icon name="play" /> {state.timer?.bookId === id ? 'الجلسة الجارية' : 'ابدأ القراءة'}
         </button>

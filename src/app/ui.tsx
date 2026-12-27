@@ -249,14 +249,29 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   );
 }
 
-export function ProgressLine({ book, sessions = [] }: { book: Book; sessions?: Session[] }) {
+/** [large] للرئيسية وصفحة الكتاب: الصفحات بخط كبير، ثم الشريط، ثم النسبة. */
+export function ProgressLine({ book, sessions = [], large = false }: { book: Book; sessions?: Session[]; large?: boolean }) {
   const p = progressOf(book, sessions);
   if (p.total === undefined) return <span className="muted">{p.read ? `قرأت ${countOf(p.read, 'page')}` : 'لم تبدأ بعد'}</span>;
+  const bar = (
+    <span className="bar-track">
+      <span className="bar-fill" style={{ width: `${p.percent}%` }} />
+    </span>
+  );
+  if (large) {
+    return (
+      <span className="progress large">
+        <strong>
+          {ar(p.read)} / {ar(p.total)}
+        </strong>
+        {bar}
+        <span>{ar(p.percent!)}٪ مكتمل</span>
+      </span>
+    );
+  }
   return (
     <span className="progress">
-      <span className="bar-track">
-        <span className="bar-fill" style={{ width: `${p.percent}%` }} />
-      </span>
+      {bar}
       <span>
         {ar(p.read)} / {ar(p.total)} ({ar(p.percent!)}٪)
       </span>
