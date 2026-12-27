@@ -1,13 +1,15 @@
-import { useLibrary, useLibraryState } from '../app/context';
-import { Cover, formatDate, guarded, Header, Icon } from '../app/ui';
-import { ar } from '../lib/arabic';
+import { useLibrary, useLibraryState, useSessionsByBook } from '../app/context';
+import { Cover, dayLabel, formatDate, guarded, Header, Icon, ProgressLine } from '../app/ui';
+import { ar, countOf } from '../lib/arabic';
 import { bookPlace } from '../lib/library';
 import { STATUSES } from '../lib/models';
+import { SessionRow, startReading } from './Reading';
 
 export function BookDetails({ id }: { id: number }) {
   const lib = useLibrary();
   const state = useLibraryState();
   const book = state.books.find((b) => b.id === id);
+  const sessions = useSessionsByBook().get(id) ?? [];
 
   if (!book) {
     return (
@@ -31,7 +33,8 @@ export function BookDetails({ id }: { id: number }) {
   ];
 
   const remove = async () => {
-    if (!confirm(`حذف «${book.title}»؟\nلا يمكن التراجع عن الحذف.`)) return;
+    const lost = sessions.length ? `\nستُحذف معه جلسات القراءة (${countOf(sessions.length, 'session')}).` : '';
+    if (!confirm(`حذف «${book.title}»؟${lost}\nلا يمكن التراجع عن الحذف.`)) return;
     const deleted = await guarded(async () => {
       await lib.deleteBook(book.id);
       return true;
@@ -54,6 +57,11 @@ export function BookDetails({ id }: { id: number }) {
         <Cover imageId={book.imageId} className="large" />
         <h2 className="book-title">{book.title}</h2>
         <p className="book-author">{book.author}</p>
+
+        {sessions.length > 0 && <ProgressLine book={book} sessions={sessions} />}
+        <button className="btn" onClick={async () => (await startReading(lib, id)) && (location.hash = '#/timer')}>
+          <Icon name="play" /> {state.timer?.bookId === id ? 'الجلسة الجارية' : 'ابدأ القراءة'}
+        </button>
 
         <div className="segmented statuses" role="radiogroup" aria-label="حالة الكتاب">
           {STATUSES.map((s) => (
@@ -86,6 +94,15 @@ export function BookDetails({ id }: { id: number }) {
             <h3>وصف</h3>
             <p className="description">{book.description}</p>
           </div>
+        )}
+
+        {sessions.length > 0 && (
+          <section className="day">
+            <h2>آخر الجلسات</h2>
+            {sessions.slice(0, 3).map((s) => (
+              <SessionRow key={s.id} session={s} title={dayLabel(s.start)} />
+            ))}
+          </section>
         )}
 
         <p className="muted center">أضيف في {formatDate(book.createdAt)}</p>

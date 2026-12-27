@@ -1,5 +1,5 @@
 // تنقل بسيط عبر hash (#/book/12) حتى يعمل زر الرجوع ويفتح الموقع من ملف محلي.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type Route =
   | { name: 'books' }
@@ -12,7 +12,15 @@ export type Route =
   | { name: 'shelves' }
   | { name: 'shelf'; id: number }
   | { name: 'unit'; id: number }
-  | { name: 'unit-new' };
+  | { name: 'unit-new' }
+  | { name: 'reading' }
+  | { name: 'reading-done' }
+  | { name: 'sessions' }
+  | { name: 'choose-book'; manual: boolean }
+  | { name: 'timer' }
+  | { name: 'finish' }
+  | { name: 'session'; id: number }
+  | { name: 'session-new'; id: number };
 
 export function parseHash(hash: string): Route {
   const [page, arg] = hash.replace(/^#\/?/, '').split('/');
@@ -22,6 +30,8 @@ export function parseHash(hash: string): Route {
     case 'edit':
     case 'shelf':
     case 'unit':
+    case 'session':
+    case 'session-new':
       if (Number.isInteger(id)) return { name: page, id };
       break;
     case 'new':
@@ -31,16 +41,42 @@ export function parseHash(hash: string): Route {
     case 'sections':
     case 'shelves':
     case 'unit-new':
+    case 'reading':
+    case 'reading-done':
+    case 'sessions':
+    case 'timer':
+    case 'finish':
       return { name: page };
   }
+  if (page === 'choose-book') return { name: 'choose-book', manual: arg === 'manual' };
   return { name: 'books' };
 }
 
 /** يسأل قبل مغادرة شاشة فيها تغييرات غير محفوظة. يعيد true للسماح بالمغادرة. */
 let leaveGuard: (() => boolean) | null = null;
-export const setLeaveGuard = (guard: (() => boolean) | null) => {
+const setLeaveGuard = (guard: (() => boolean) | null) => {
   leaveGuard = guard;
 };
+
+/** يسأل قبل ضياع تغييرات غير محفوظة (زر الرجوع أو إغلاق الصفحة).
+ *  [closeOpen] يغلق نافذة مفتوحة داخل الشاشة بدل المغادرة، ويعيد true إن أغلق شيئاً.
+ *  تُستدعى الدالة المُعادة بعد الحفظ وقبل الانتقال، حتى لا يُسأل المستخدم عمّا حُفظ. */
+export function useUnsaved(dirty: boolean, closeOpen?: () => boolean): () => void {
+  const saved = useRef(false);
+  useEffect(() => {
+    setLeaveGuard(() => saved.current || (!closeOpen?.() && (!dirty || confirm('هل تريد تجاهل التغييرات؟'))));
+    return () => setLeaveGuard(null);
+  });
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+  return () => {
+    saved.current = true;
+  };
+}
 
 let current = location.hash;
 

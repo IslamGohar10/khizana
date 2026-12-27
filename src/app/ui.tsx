@@ -1,12 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ar } from '../lib/arabic';
-import { bookPlace } from '../lib/library';
-import { statusLabel, UserFacingError, type Book, type NamedItem, type Status } from '../lib/models';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ar, countOf } from '../lib/arabic';
+import { bookPlace, queryBooks } from '../lib/library';
+import { statusLabel, UserFacingError, type Book, type NamedItem, type Session, type Status } from '../lib/models';
+import { progressOf } from '../lib/reading';
 import { useLibrary, useLibraryState } from './context';
 
 // ---------- أيقونات (Material Icons، رخصة Apache 2.0) ----------
 
 const PATHS = {
+  home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
+  read: 'M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z',
+  bookmark: 'M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z',
+  more: 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
+  play: 'M8 5v14l11-7z',
+  clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z',
+  note: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h10l6-6V5c0-1.1-.9-2-2-2zm-7 11H7v-2h5v2zm5-4H7V8h10v2zm-3 9.5V14h5.5L14 19.5z',
+  share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
   shelf: 'M3 3h2v1h14V3h2v18h-2v-1H5v1H3V3zm2 3v5h14V6H5zm0 7v5h14v-5H5z',
   book: 'M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z',
   settings:
@@ -136,44 +145,122 @@ export function StatusChip({ status }: { status: Status }) {
   return <span className={`chip status-${status}`}>{statusLabel(status)}</span>;
 }
 
-/** التنقل داخل «مكتبتي». */
-export function LibraryTabs({ active }: { active: 'books' | 'sections' | 'shelves' }) {
-  const tabs = [
-    ['books', '#/', 'الكتب'],
-    ['sections', '#/sections', 'التصنيفات'],
-    ['shelves', '#/shelves', 'الأرفف'],
-  ];
+/** تبويبات أعلى الشاشة: [المعرّف، الرابط، الاسم]. */
+export function Tabs({ label, items, active }: { label: string; items: [string, string, string][]; active: string }) {
   return (
-    <nav className="tabs" aria-label="أقسام المكتبة">
-      {tabs.map(([id, href, label]) => (
+    <nav className="tabs" aria-label={label}>
+      {items.map(([id, href, name]) => (
         <a key={id} href={href} aria-current={id === active ? 'page' : undefined}>
-          {label}
+          {name}
         </a>
       ))}
     </nav>
   );
 }
 
-export function BookList({ books }: { books: Book[] }) {
+export function LibraryTabs({ active }: { active: 'books' | 'sections' | 'shelves' }) {
+  return (
+    <Tabs
+      label="أقسام المكتبة"
+      active={active}
+      items={[
+        ['books', '#/books', 'الكتب'],
+        ['sections', '#/sections', 'التصنيفات'],
+        ['shelves', '#/shelves', 'الأرفف'],
+      ]}
+    />
+  );
+}
+
+export function Empty({ icon, children }: { icon?: keyof typeof PATHS; children: ReactNode }) {
+  return (
+    <div className="empty">
+      {icon && <Icon name={icon} />}
+      <p>{children}</p>
+    </div>
+  );
+}
+
+/** [extra] يحل محل الحالة والمكان. مع [onPick] يصبح الصف زراً لاختيار الكتاب. */
+export function BookList({ books, extra, onPick }: { books: Book[]; extra?: (b: Book) => ReactNode; onPick?: (b: Book) => void }) {
   const state = useLibraryState();
   return (
     <ul className="book-list">
-      {books.map((b) => (
-        <li key={b.id}>
-          <a href={`#/book/${b.id}`} className="book-row">
+      {books.map((b) => {
+        const row = (
+          <>
             <Cover imageId={b.imageId} thumb className="small" />
             <div className="book-text">
               <strong>{b.title}</strong>
               <span>{b.author}</span>
-              <div className="book-meta">
-                <StatusChip status={b.status} />
-                <span>{bookPlace(state, b)}</span>
-              </div>
+              {extra?.(b) ?? (
+                <div className="book-meta">
+                  <StatusChip status={b.status} />
+                  <span>{bookPlace(state, b)}</span>
+                </div>
+              )}
             </div>
-          </a>
-        </li>
-      ))}
+          </>
+        );
+        return (
+          <li key={b.id}>
+            {onPick ? (
+              <button type="button" className="book-row" onClick={() => onPick(b)}>
+                {row}
+              </button>
+            ) : (
+              <a href={`#/book/${b.id}`} className="book-row">
+                {row}
+              </a>
+            )}
+          </li>
+        );
+      })}
     </ul>
+  );
+}
+
+const MAX_RESULTS = 50;
+/** البحث عن كتاب واختياره. ما هو قيد القراءة يظهر أولاً. */
+export function BookSearch({ onPick, extra }: { onPick: (b: Book) => void; extra?: (b: Book) => ReactNode }) {
+  const { books } = useLibraryState();
+  const [query, setQuery] = useState('');
+  const found = useMemo(() => {
+    const all = queryBooks(books, query, {}, query ? 'title' : 'newest');
+    return [...all.filter((b) => b.status === 3), ...all.filter((b) => b.status !== 3)];
+  }, [books, query]);
+  return (
+    <>
+      <div className="toolbar">
+        <SearchBox value={query} onChange={setQuery} placeholder="ابحث في مكتبتك" />
+      </div>
+      {found.length ? <BookList books={found.slice(0, MAX_RESULTS)} extra={extra} onPick={onPick} /> : <Empty icon="search">{books.length ? 'لا توجد نتائج' : 'أضف كتابًا إلى مكتبتك أولًا.'}</Empty>}
+      {found.length > MAX_RESULTS && <p className="count">يظهر أول {ar(MAX_RESULTS)} كتابًا. اكتب اسم الكتاب للوصول إلى البقية.</p>}
+    </>
+  );
+}
+
+export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="search">
+      <Icon name="search" />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
+    </label>
+  );
+}
+
+export function ProgressLine({ book, sessions = [] }: { book: Book; sessions?: Session[] }) {
+  const p = progressOf(book, sessions);
+  if (p.total === undefined) return <span className="muted">{p.read ? `قرأت ${countOf(p.read, 'page')}` : 'لم تبدأ بعد'}</span>;
+  return (
+    <span className="progress">
+      <span className="bar-track">
+        <span className="bar-fill" style={{ width: `${p.percent}%` }} />
+      </span>
+      <span>
+        {ar(p.read)} / {ar(p.total)} ({ar(p.percent!)}٪)
+      </span>
+    </span>
   );
 }
 
@@ -222,3 +309,21 @@ export const formatDate = (ms: number) => {
   const d = new Date(ms);
   return ar(`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`);
 };
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** قيمة حقل التاريخ بتوقيت الجهاز. */
+export const toDateInput = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+/** ظهر اليوم المختار. تاريخ فارغ يعيد NaN. */
+export const fromDateInput = (value: string) => new Date(`${value}T12:00:00`).getTime();
+
+export const dayLabel = (ms: number) => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const day = toDateInput(ms);
+  return day === toDateInput(Date.now()) ? 'اليوم' : day === toDateInput(yesterday.getTime()) ? 'أمس' : formatDate(ms);
+};
+/** ٢٢٠ دقيقة ← ٣:٤٠ */
+export const formatDuration = (minutes: number) => ar(`${Math.floor(minutes / 60)}:${pad(minutes % 60)}`);

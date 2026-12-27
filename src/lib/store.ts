@@ -1,8 +1,24 @@
 // حفظ البيانات في IndexedDB داخل المتصفح، مع نسخة في الذاكرة تقرأ منها الشاشات.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { checkName, hasDuplicate, sortItems, usageCount, withNorms } from './library';
-import { LIST_INFO, UserFacingError, type Book, type BookInput, type ListKind, type NamedItem, type Shelf, type Status } from './models';
+import {
+  LIST_INFO,
+  UserFacingError,
+  type Book,
+  type BookInput,
+  type ListKind,
+  type NamedItem,
+  type Note,
+  type NoteInput,
+  type Session,
+  type SessionInput,
+  type Shelf,
+  type Status,
+  type Timer,
+} from './models';
 import { ar, normalizeArabic } from './arabic';
+import { noteErrors, noteNorm } from './notes';
+import { sessionErrors } from './reading';
 import { DB_VERSION, upgradeDb } from './upgrade';
 
 export interface KhizanaSchema extends DBSchema {
@@ -11,6 +27,10 @@ export interface KhizanaSchema extends DBSchema {
   sections: { key: number; value: NamedItem; indexes: { nameNorm: string } };
   bookcases: { key: number; value: NamedItem; indexes: { nameNorm: string } };
   shelves: { key: number; value: Shelf; indexes: { unitName: [number, string] } };
+  sessions: { key: number; value: Session };
+  notes: { key: number; value: Note };
+  /** timer: الجلسة الجارية. */
+  meta: { key: 'timer'; value: Timer };
 }
 
 export interface LibraryState {
@@ -18,9 +38,12 @@ export interface LibraryState {
   sections: NamedItem[];
   bookcases: NamedItem[];
   shelves: Shelf[];
+  sessions: Session[];
+  notes: Note[];
+  timer?: Timer;
 }
 
-/** صورة الغلاف عند الحفظ: إبقاء الحالية، أو حذفها، أو استبدالها (الكاملة + المصغرة). */
+/** الصورة عند الحفظ: إبقاء الحالية، أو حذفها، أو استبدالها (الكاملة + المصغرة). */
 export type ImageChange = { kind: 'keep' } | { kind: 'remove' } | { kind: 'new'; full: Blob; thumb: Blob };
 
 const thumbKey = (id: string) => `${id}-t`;
@@ -44,13 +67,16 @@ export class Library {
         on.outdated?.();
       },
     });
-    const [books, sections, bookcases, shelves] = await Promise.all([
+    const [books, sections, bookcases, shelves, sessions, notes, timer] = await Promise.all([
       db.getAll('books'),
       db.getAll('sections'),
       db.getAll('bookcases'),
       db.getAll('shelves'),
+      db.getAll('sessions'),
+      db.getAll('notes'),
+      db.get('meta', 'timer'),
     ]);
-    return new Library(db, { books, sections: sortItems(sections), bookcases: sortItems(bookcases), shelves: sortItems(shelves) });
+    return new Library(db, { books, sections: sortItems(sections), bookcases: sortItems(bookcases), shelves: sortItems(shelves), sessions, notes, timer });
   }
 
   close() {
@@ -185,11 +211,139 @@ export class Library {
     this.set({ books: this.state.books.map((b) => (b.id === id ? updated : b)) });
   }
 
+  /** يحذف الكتاب وجلساته. تبقى فوائده، ويُحفظ فيها اسم الكتاب والمؤلف. */
   async deleteBook(id: number) {
     const book = this.state.books.find((b) => b.id === id);
-    await this.db.delete('books', id);
-    if (book?.imageId) await this.deleteImage(book.imageId);
-    this.set({ books: this.state.books.filter((b) => b.id !== id) });
+    if (!book) return;
+    const { sessions, timer } = this.state;
+    const notes = this.state.notes.map((n) => {
+      if (n.bookId !== id) return n;
+      const kept: Note = { ...n, bookId: undefined, source: book.title, writer: n.writer ?? book.author };
+      return { ...kept, norm: noteNorm(kept) };
+    });
+    const tx = this.db.transaction(['books', 'images', 'sessions', 'notes', 'meta'], 'readwrite');
+    const work: Promise<unknown>[] = [tx.objectStore('books').delete(id)];
+    if (book.imageId) for (const k of [book.imageId, thumbKey(book.imageId)]) work.push(tx.objectStore('images').delete(k));
+    for (const s of sessions) if (s.bookId === id) work.push(tx.objectStore('sessions').delete(s.id));
+    notes.forEach((n, i) => n !== this.state.notes[i] && work.push(tx.objectStore('notes').put(n)));
+    if (timer?.bookId === id) work.push(tx.objectStore('meta').delete('timer'));
+    await Promise.all([...work, tx.done]);
+    this.set({
+      books: this.state.books.filter((b) => b.id !== id),
+      sessions: sessions.filter((s) => s.bookId !== id),
+      notes,
+      timer: timer?.bookId === id ? undefined : timer,
+    });
+  }
+
+  // ---------- القراءة ----------
+
+  /** بدء القراءة يجعل الكتاب «قيد القراءة»، إلا إن كان مقروءاً. */
+  private startedReading(bookId: number): Book {
+    const book = this.state.books.find((b) => b.id === bookId);
+    if (!book) throw new UserFacingError('الكتاب غير موجود');
+    return book.status === 0 || book.status === 1 ? { ...book, status: 3, updatedAt: Date.now() } : book;
+  }
+  private replaceBook = (book: Book) => this.state.books.map((b) => (b.id === book.id ? book : b));
+
+  async startTimer(bookId: number, now = Date.now()) {
+    if (this.state.timer) throw new UserFacingError('أنهِ الجلسة الجارية أولًا');
+    const book = this.startedReading(bookId);
+    const timer = { bookId, start: now };
+    const tx = this.db.transaction(['books', 'meta'], 'readwrite');
+    await Promise.all([tx.objectStore('books').put(book), tx.objectStore('meta').put(timer, 'timer'), tx.done]);
+    this.set({ timer, books: this.replaceBook(book) });
+  }
+
+  async cancelTimer() {
+    await this.db.delete('meta', 'timer');
+    this.set({ timer: undefined });
+  }
+
+  /** [endTimer] يُنهي الجلسة الجارية مع الحفظ، فلا تضيع إن فشل. */
+  async saveSession(input: SessionInput, endTimer = false): Promise<number> {
+    const old = input.id === undefined ? undefined : this.state.sessions.find((s) => s.id === input.id);
+    if (input.id !== undefined && !old) throw new UserFacingError('الجلسة غير موجودة');
+    const book = old ? this.state.books.find((b) => b.id === input.bookId)! : this.startedReading(input.bookId);
+    const error = Object.values(sessionErrors(book, input))[0];
+    if (error) throw new UserFacingError(error);
+
+    const { id: _, ...rest } = input;
+    const draft = { ...rest, uid: old?.uid ?? crypto.randomUUID() } as Session;
+    const tx = this.db.transaction(['books', 'sessions', 'meta'], 'readwrite');
+    const [id] = await Promise.all([
+      old ? tx.objectStore('sessions').put({ ...draft, id: old.id }) : tx.objectStore('sessions').add(draft),
+      tx.objectStore('books').put(book),
+      endTimer ? tx.objectStore('meta').delete('timer') : undefined,
+      tx.done,
+    ]);
+    const saved = { ...draft, id };
+    this.set({
+      books: this.replaceBook(book),
+      sessions: old ? this.state.sessions.map((s) => (s.id === id ? saved : s)) : [...this.state.sessions, saved],
+      timer: endTimer ? undefined : this.state.timer,
+    });
+    return id;
+  }
+
+  async deleteSession(id: number) {
+    await this.db.delete('sessions', id);
+    this.set({ sessions: this.state.sessions.filter((s) => s.id !== id) });
+  }
+
+  /** للاستعادة: جلسات تم التحقق منها، دون تغيير حالة الكتب. */
+  async importSessions(list: Omit<Session, 'id'>[]) {
+    const tx = this.db.transaction('sessions', 'readwrite');
+    const ids = await Promise.all(list.map((s) => tx.store.add(s as Session)));
+    await tx.done;
+    this.set({ sessions: [...this.state.sessions, ...list.map((s, i) => ({ ...s, id: ids[i] }))] });
+  }
+
+  // ---------- الفوائد والمختارات ----------
+
+  /** [restored] يُستخدم عند الاستعادة للإبقاء على المعرّف والتاريخ الأصليين. */
+  async saveNote(input: NoteInput, image: ImageChange = { kind: 'keep' }, restored?: { uid: string; createdAt: number }): Promise<number> {
+    const old = input.id === undefined ? undefined : this.state.notes.find((n) => n.id === input.id);
+    if (input.id !== undefined && !old) throw new UserFacingError('الفائدة غير موجودة');
+    const newImageId = image.kind === 'new' ? crypto.randomUUID() : undefined;
+    const imageId = image.kind === 'keep' ? old?.imageId : newImageId;
+    const error = Object.values(noteErrors(input, !!imageId))[0];
+    if (error) throw new UserFacingError(error);
+
+    const now = Date.now();
+    const { id: _, ...rest } = input;
+    const draft = {
+      ...rest,
+      source: input.bookId === undefined ? input.source : undefined,
+      imageId,
+      uid: old?.uid ?? restored?.uid ?? crypto.randomUUID(),
+      createdAt: old?.createdAt ?? restored?.createdAt ?? now,
+      updatedAt: now,
+    } as Note;
+    draft.norm = noteNorm(draft);
+
+    const tx = this.db.transaction(['notes', 'images'], 'readwrite');
+    const images = tx.objectStore('images');
+    const work: Promise<unknown>[] = [];
+    if (image.kind === 'new') work.push(images.put(image.full, newImageId), images.put(image.thumb, thumbKey(newImageId!)));
+    if (old?.imageId && old.imageId !== imageId) work.push(images.delete(old.imageId), images.delete(thumbKey(old.imageId)));
+    const [id] = await Promise.all([
+      old ? tx.objectStore('notes').put({ ...draft, id: old.id }) : tx.objectStore('notes').add(draft),
+      ...work,
+      tx.done,
+    ]);
+    const saved = { ...draft, id };
+    this.set({ notes: old ? this.state.notes.map((n) => (n.id === id ? saved : n)) : [...this.state.notes, saved] });
+    return id;
+  }
+
+  async deleteNote(id: number) {
+    const note = this.state.notes.find((n) => n.id === id);
+    const tx = this.db.transaction(['notes', 'images'], 'readwrite');
+    const work: Promise<unknown>[] = [tx.objectStore('notes').delete(id)];
+    if (note?.imageId) for (const k of [note.imageId, thumbKey(note.imageId)]) work.push(tx.objectStore('images').delete(k));
+    await Promise.all([...work, tx.done]);
+    this.set({ notes: this.state.notes.filter((n) => n.id !== id) });
   }
 
   // ---------- الصور ----------

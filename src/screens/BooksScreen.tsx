@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useLibraryState } from '../app/context';
-import { BookList, Header, Icon, ItemSelect, LibraryTabs } from '../app/ui';
+import { BookList, Header, Icon, ItemSelect, LibraryTabs, SearchBox } from '../app/ui';
 import { ar } from '../lib/arabic';
 import { activeFilterCount, queryBooks, shelfLabel, unitLabel } from '../lib/library';
 import { SORTS, STATUSES, type BookFilter, type BookSort, type Status } from '../lib/models';
@@ -38,16 +38,7 @@ export function BooksScreen({ browse, setBrowse }: { browse: BrowseState; setBro
 
       <LibraryTabs active="books" />
       <div className="toolbar">
-        <label className="search">
-          <Icon name="search" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setBrowse({ ...browse, query: e.target.value })}
-            placeholder="ابحث بالعنوان أو المؤلف أو المحقق أو الناشر"
-            aria-label="بحث"
-          />
-        </label>
+        <SearchBox value={query} onChange={(q) => setBrowse({ ...browse, query: q })} placeholder="ابحث بالعنوان أو المؤلف أو المحقق أو الناشر" />
         <select
           className="sort"
           value={sort}

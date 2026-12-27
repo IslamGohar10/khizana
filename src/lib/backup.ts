@@ -1,8 +1,9 @@
-// النسخ الاحتياطي: ملف ZIP فيه data.json وصور الأغلفة في images/.
+// النسخ الاحتياطي: ملف ZIP فيه data.json والصور في images/.
 // الملفات مخزنة بلا ضغط (الصور JPEG مضغوطة أصلاً)، فتُقرأ كل صورة مباشرة من الملف عند الاستعادة دون تحميل النسخة كلها في الذاكرة.
 import { inflateSync, strFromU8, strToU8, Zip, ZipPassThrough } from 'fflate';
 import { normalizeArabic } from './arabic';
-import { STATUSES, UserFacingError, type Book, type NamedItem, type Shelf } from './models';
+import { STATUSES, UserFacingError, type Book, type NamedItem, type Note, type NoteInput, type Session, type Shelf } from './models';
+import { NOTE_KINDS, noteErrors } from './notes';
 import type { ImageChange, Library } from './store';
 import { nameKey } from './library';
 import { convertShelves, renorm } from './upgrade';
@@ -13,13 +14,15 @@ const imagePath = (key: string) => `images/${key}.jpg`;
 
 export interface BackupData {
   format: typeof BACKUP_FORMAT;
-  /** 1: الرفوف قائمة واحدة مشتركة. 2: لكل وحدة رفوفها. */
-  version: 2;
+  /** 1: الرفوف قائمة واحدة مشتركة. 2: لكل وحدة رفوفها. 3: الجلسات والفوائد. */
+  version: 3;
   exportedAt: number;
   sections: NamedItem[];
   bookcases: NamedItem[];
   shelves: Shelf[];
   books: Book[];
+  sessions: Session[];
+  notes: Note[];
 }
 
 // ---------- الإنشاء ----------
@@ -28,12 +31,14 @@ export async function createBackup(lib: Library): Promise<Blob> {
   const state = lib.getState();
   const data: BackupData = {
     format: BACKUP_FORMAT,
-    version: 2,
+    version: 3,
     exportedAt: Date.now(),
     sections: state.sections,
     bookcases: state.bookcases,
     shelves: state.shelves,
     books: state.books,
+    sessions: state.sessions,
+    notes: state.notes,
   };
 
   const parts: Blob[] = [];
@@ -52,7 +57,7 @@ export async function createBackup(lib: Library): Promise<Blob> {
   };
 
   add(DATA_FILE, strToU8(JSON.stringify(data)));
-  for (const b of state.books) {
+  for (const b of [...state.books, ...state.notes]) {
     if (!b.imageId) continue;
     for (const thumb of [false, true]) {
       const blob = await lib.getImage(b.imageId, thumb);
@@ -138,9 +143,12 @@ export interface ImportSummary {
   duplicates: number;
   invalid: number;
   listsCreated: number;
+  sessions: number;
+  notes: number;
 }
 
-/** يدمج النسخة الاحتياطية في المكتبة الحالية. الكتب المكررة (نفس العنوان والمؤلف) تُتخطى.
+/** يدمج النسخة الاحتياطية في المكتبة الحالية. الكتب المكررة (نفس العنوان والمؤلف) تُتخطى،
+ *  وتُضاف جلساتها وفوائدها الناقصة إلى الكتاب الموجود.
  *  إعادة الاستعادة بعد انقطاعها آمنة: ما أُضيف سابقاً يُعدّ مكرراً. */
 export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSummary> {
   const zip = await readZip(file);
@@ -153,10 +161,10 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
   }
   if (raw?.format !== BACKUP_FORMAT) throw new UserFacingError('الملف ليس نسخة احتياطية من الخزانة الجوهرية');
-  if (raw.version !== 1 && raw.version !== 2) throw new UserFacingError('هذه النسخة الاحتياطية من إصدار أحدث من التطبيق');
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) throw new UserFacingError('هذه النسخة الاحتياطية من إصدار أحدث من التطبيق');
   if (!Array.isArray(raw.books)) throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
 
-  const summary: ImportSummary = { added: 0, duplicates: 0, invalid: 0, listsCreated: 0 };
+  const summary: ImportSummary = { added: 0, duplicates: 0, invalid: 0, listsCreated: 0, sessions: 0, notes: 0 };
 
   let sections = parseItems(raw.sections);
   let bookcases = parseItems(raw.bookcases);
@@ -185,39 +193,46 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     (i) => lib.addShelf(unitIds.get(i.bookcaseId)!, i.name),
   );
 
-  // عدد الموجود من كل عنوان+مؤلف: تُتخطّى من النسخة نسخٌ بعدده فقط، فتبقى الطبعات المتعددة المحفوظة عمداً
-  // وتكون إعادة الاستعادة بعد انقطاعها آمنة
-  const existing = new Map<string, number>();
+  const readImage = async (imageId?: string): Promise<ImageChange> => {
+    const full = imageId && zip.get(imagePath(imageId));
+    const thumb = imageId && zip.get(imagePath(`${imageId}-t`));
+    return full && thumb ? { kind: 'new', full: await full(), thumb: await thumb() } : { kind: 'keep' };
+  };
+
+  // كل كتاب في النسخة يقابل كتاباً موجوداً واحداً على الأكثر، فتبقى الطبعات المتعددة المحفوظة عمداً
+  // وتكون إعادة الاستعادة بعد انقطاعها آمنة. تاريخ الإضافة يحدد أي الطبعات هي نفسها.
+  const bookKey = (title: string, author: string) => `${normalizeArabic(title)}\u0000${normalizeArabic(author)}`;
+  const existing = new Map<string, Book[]>();
   for (const b of lib.getState().books) {
-    const k = `${b.titleNorm}\u0000${b.authorNorm}`;
-    existing.set(k, (existing.get(k) ?? 0) + 1);
+    const k = bookKey(b.title, b.author);
+    existing.set(k, [...(existing.get(k) ?? []), b]);
   }
+  const matches = new Map<RawBook, number>();
+  for (const exact of [true, false]) {
+    for (const b of books) {
+      const same = matches.has(b) ? undefined : existing.get(bookKey(str(b.title) ?? '', str(b.author) ?? ''));
+      const i = same?.findIndex((x) => !exact || x.createdAt === b.createdAt) ?? -1;
+      if (i >= 0) matches.set(b, same!.splice(i, 1)[0].id);
+    }
+  }
+
+  const bookIds = new Map<number | undefined, number>();
   for (const b of books) {
     const title = str(b.title);
     const author = str(b.author);
     const sectionId = sectionIds.get(int(b.sectionId));
+    const match = matches.get(b);
+    if (match !== undefined) {
+      bookIds.set(int(b.id), match);
+      summary.duplicates++;
+      continue;
+    }
     if (!title || !author || sectionId === undefined) {
       summary.invalid++;
       continue;
     }
-    const key = `${normalizeArabic(title)}\u0000${normalizeArabic(author)}`;
-    const left = existing.get(key) ?? 0;
-    if (left > 0) {
-      existing.set(key, left - 1);
-      summary.duplicates++;
-      continue;
-    }
-
-    let image: ImageChange = { kind: 'keep' };
-    const imageId = str(b.imageId);
-    if (imageId) {
-      const full = zip.get(imagePath(imageId));
-      const thumb = zip.get(imagePath(`${imageId}-t`));
-      if (full && thumb) image = { kind: 'new', full: await full(), thumb: await thumb() };
-    }
     const status = int(b.status);
-    const createdAt = int(b.createdAt);
-    await lib.saveBook(
+    const id = await lib.saveBook(
       {
         title,
         author,
@@ -232,10 +247,60 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
         shelfId: shelfIds.get(b.shelfId),
         description: str(b.description),
       },
-      image,
-      createdAt,
+      await readImage(str(b.imageId)),
+      int(b.createdAt),
     );
+    bookIds.set(int(b.id), id);
     summary.added++;
+  }
+  bookIds.delete(undefined); // كتاب بلا معرّف لا ترتبط به جلسات
+
+  // الجلسات والفوائد تُعرف بمعرّفها الثابت، فلا تتكرر عند الاستعادة مرتين
+  const list = (v: unknown) => (Array.isArray(v) ? v : []) as (Record<string, unknown> | null)[];
+  const seen = new Set([...lib.getState().sessions, ...lib.getState().notes].map((x) => x.uid));
+  const isNew = (uid: string) => !seen.has(uid) && !!seen.add(uid);
+
+  const sessions: Omit<Session, 'id'>[] = [];
+  for (const s of list(raw.sessions)) {
+    const uid = str(s?.uid);
+    const bookId = bookIds.get(int(s?.bookId));
+    const [start, from, to] = [int(s?.start), positive(s?.from), positive(s?.to)];
+    if (!uid || bookId === undefined || start === undefined || !from || !to || to < from) summary.invalid++;
+    else if (isNew(uid)) sessions.push({ uid, bookId, start, from, to, volume: positive(s!.volume), minutes: positive(s!.minutes) });
+  }
+  await lib.importSessions(sessions);
+  summary.sessions = sessions.length;
+
+  for (const n of list(raw.notes)) {
+    const uid = str(n?.uid);
+    const bookId = bookIds.get(int(n?.bookId));
+    const lost = bookId === undefined ? books.find((b) => b.id !== undefined && b.id === n?.bookId) : undefined; // كتابها بياناته ناقصة
+    const verses = list(n?.verses).flatMap((v): [string, string][] => {
+      const [a, b] = Array.isArray(v) ? [str(v[0]) ?? '', str(v[1]) ?? ''] : ['', ''];
+      return a || b ? [[a, b]] : [];
+    });
+    const note: NoteInput = {
+      kind: NOTE_KINDS.find((k) => k.value === n?.kind)?.value ?? 'benefit',
+      title: str(n?.title) ?? '',
+      text: str(n?.text),
+      verses: verses.length ? verses : undefined,
+      topic: str(n?.topic),
+      bookId,
+      source: str(n?.source) ?? str(lost?.title),
+      writer: str(n?.writer) ?? str(lost?.author),
+      volume: positive(n?.volume),
+      page: positive(n?.page),
+      comment: str(n?.comment),
+    };
+    if (uid && seen.has(uid)) continue;
+    const image = await readImage(str(n?.imageId));
+    if (!uid || Object.keys(noteErrors(note, image.kind === 'new')).length) {
+      summary.invalid++;
+      continue;
+    }
+    seen.add(uid);
+    await lib.saveNote(note, image, { uid, createdAt: int(n!.createdAt) ?? Date.now() });
+    summary.notes++;
   }
   return summary;
 }

@@ -5,7 +5,7 @@ import { nameKey, withNorms } from './library';
 import type { ListKind, NamedItem } from './models';
 import type { KhizanaSchema } from './store';
 
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 type Item = { id: number; name: string };
 type Placed = { bookcaseId?: number; shelfId?: number };
@@ -77,21 +77,26 @@ export async function upgradeDb(db: IDBPDatabase<KhizanaSchema>, oldVersion: num
       if (oldVersion) db.deleteObjectStore('shelves');
       const shelfStore = db.createObjectStore('shelves', { keyPath: 'id', autoIncrement: true });
       shelfStore.createIndex('unitName', ['bookcaseId', 'nameNorm'], { unique: true });
-      if (!oldVersion) return;
-
-      const sections = renorm('sections', await tx.objectStore('sections').getAll());
-      const converted = convertShelves(
-        renorm('bookcases', await tx.objectStore('bookcases').getAll()),
-        renorm('shelves', oldShelves),
-        await tx.objectStore('books').getAll(),
-      );
-      // المسح أولاً حتى لا يتعارض اسم جديد مع اسم قديم لم يُحدَّث بعد
-      await tx.objectStore('sections').clear();
-      await tx.objectStore('bookcases').clear();
-      for (const s of sections) await tx.objectStore('sections').put(s);
-      for (const u of converted.bookcases) await tx.objectStore('bookcases').put({ ...u, nameNorm: normalizeArabic(u.name) });
-      for (const s of converted.shelves) await shelfStore.put({ ...s, nameNorm: normalizeArabic(s.name) });
-      for (const b of converted.books) await tx.objectStore('books').put(withNorms(b));
+      if (oldVersion) {
+        const sections = renorm('sections', await tx.objectStore('sections').getAll());
+        const converted = convertShelves(
+          renorm('bookcases', await tx.objectStore('bookcases').getAll()),
+          renorm('shelves', oldShelves),
+          await tx.objectStore('books').getAll(),
+        );
+        // المسح أولاً حتى لا يتعارض اسم جديد مع اسم قديم لم يُحدَّث بعد
+        await tx.objectStore('sections').clear();
+        await tx.objectStore('bookcases').clear();
+        for (const s of sections) await tx.objectStore('sections').put(s);
+        for (const u of converted.bookcases) await tx.objectStore('bookcases').put({ ...u, nameNorm: normalizeArabic(u.name) });
+        for (const s of converted.shelves) await shelfStore.put({ ...s, nameNorm: normalizeArabic(s.name) });
+        for (const b of converted.books) await tx.objectStore('books').put(withNorms(b));
+      }
+    }
+    if (oldVersion < 3) {
+      db.createObjectStore('sessions', { keyPath: 'id', autoIncrement: true });
+      db.createObjectStore('notes', { keyPath: 'id', autoIncrement: true });
+      db.createObjectStore('meta');
     }
   } catch (e) {
     console.error('upgrade failed:', e);

@@ -37,7 +37,7 @@ describe('backup / restore', () => {
 
     const target = await newLib();
     const summary = await restoreBackup(target, zip);
-    expect(summary).toEqual({ added: 2, duplicates: 0, invalid: 0, listsCreated: 3 });
+    expect(summary).toMatchObject({ added: 2, duplicates: 0, invalid: 0, listsCreated: 3 });
 
     const s = target.getState();
     const mughni = s.books.find((b) => b.title === 'المغني')!;
@@ -56,11 +56,11 @@ describe('backup / restore', () => {
     const fiqh = await target.addSection('الفقة'); // نفس القسم بإملاء مختلف
     await target.saveBook({ title: 'احياء علوم الدين', author: 'الغزالى', sectionId: fiqh, status: 1 });
 
-    expect(await restoreBackup(target, zip)).toEqual({ added: 1, duplicates: 1, invalid: 0, listsCreated: 2 });
+    expect(await restoreBackup(target, zip)).toMatchObject({ added: 1, duplicates: 1, invalid: 0, listsCreated: 2 });
     expect(target.getState().sections).toHaveLength(1);
     expect(target.getState().books.find((b) => b.titleNorm === 'احياء علوم الدين')!.status).toBe(1); // لم يتغير
 
-    expect(await restoreBackup(target, zip)).toEqual({ added: 0, duplicates: 2, invalid: 0, listsCreated: 0 });
+    expect(await restoreBackup(target, zip)).toMatchObject({ added: 0, duplicates: 2, invalid: 0, listsCreated: 0 });
     expect(target.getState().books).toHaveLength(2);
   });
 
@@ -110,7 +110,7 @@ describe('backup / restore', () => {
     };
     const target = await newLib();
     const zip = new Blob([zipSync({ 'data.json': strToU8(JSON.stringify(data)) }, { level: 6 }) as Uint8Array<ArrayBuffer>]);
-    expect(await restoreBackup(target, zip)).toEqual({ added: 1, duplicates: 0, invalid: 2, listsCreated: 1 });
+    expect(await restoreBackup(target, zip)).toMatchObject({ added: 1, duplicates: 0, invalid: 2, listsCreated: 1 });
     const book = target.getState().books[0];
     expect([book.status, book.volumes]).toEqual([0, undefined]);
   });
@@ -127,6 +127,7 @@ describe('excel & stats', () => {
       'xl/styles.xml',
       'xl/workbook.xml',
       'xl/worksheets/sheet1.xml',
+      'xl/worksheets/sheet2.xml',
     ]);
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
     expect(sheet).toContain('rightToLeft="1"');

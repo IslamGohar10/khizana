@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { useLibrary, useLibraryState } from '../app/context';
 import { resizeImage } from '../app/images';
-import { setLeaveGuard } from '../app/router';
+import { useUnsaved } from '../app/router';
 import { Cover, guarded, Header, Icon, ItemSelect } from '../app/ui';
 import { ar, parseCount } from '../lib/arabic';
 import { shelfLabel, unitLabel } from '../lib/library';
@@ -49,17 +49,7 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update(key, e.target.value),
   });
 
-  // تنبيه قبل المغادرة مع وجود تغييرات غير محفوظة (زر الرجوع أو إغلاق الصفحة)
-  useEffect(() => {
-    if (!dirty) return;
-    setLeaveGuard(() => confirm('هل تريد تجاهل التغييرات؟'));
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', onUnload);
-    return () => {
-      setLeaveGuard(null);
-      window.removeEventListener('beforeunload', onUnload);
-    };
-  }, [dirty]);
+  const allowLeave = useUnsaved(dirty);
 
   useEffect(() => () => (preview ? URL.revokeObjectURL(preview) : undefined), [preview]);
 
@@ -154,8 +144,7 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
     );
     setBusy(false);
     if (savedId === undefined) return;
-    setLeaveGuard(null);
-    setDirty(false);
+    allowLeave();
     if (id === undefined) location.replace(`#/book/${savedId}`);
     else history.back();
   };

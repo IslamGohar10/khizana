@@ -139,7 +139,7 @@ describe('النسخ الاحتياطية', () => {
     const lib = await openLib('restore-old');
     expect(await restoreBackup(lib, zip)).toMatchObject({ added: 2, invalid: 1 });
     expect(places(lib)).toEqual(['وحدة ٢، رف ٣', 'غير محددة، رف ٣']);
-    expect(await restoreBackup(lib, zip)).toEqual({ added: 0, duplicates: 2, invalid: 1, listsCreated: 0 });
+    expect(await restoreBackup(lib, zip)).toMatchObject({ added: 0, duplicates: 2, invalid: 1, listsCreated: 0 });
   });
 
   it('استعادة نسخة قديمة تعطي ما تعطيه الترقية، والأسماء المتشابهة لا تندمج', async () => {

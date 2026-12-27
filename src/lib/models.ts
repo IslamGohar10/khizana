@@ -59,6 +59,56 @@ export interface Book extends BookInput {
   publisherNorm: string;
 }
 
+/** جلسة قراءة. */
+export interface SessionInput {
+  id?: number;
+  bookId: number;
+  start: number;
+  /** في الكتب متعددة المجلدات فقط. */
+  volume?: number;
+  from: number;
+  to: number;
+  minutes?: number;
+}
+export interface Session extends SessionInput {
+  id: number;
+  /** معرّف ثابت في كل الأجهزة، تُعرف به الجلسة عند استعادة نسخة احتياطية. */
+  uid: string;
+}
+
+/** المؤقت الجاري. */
+export interface Timer {
+  bookId: number;
+  start: number;
+}
+
+export type NoteKind = 'benefit' | 'poetry' | 'prose';
+/** فائدة أو مختارات. */
+export interface NoteInput {
+  id?: number;
+  kind: NoteKind;
+  title: string;
+  text?: string;
+  /** أبيات الشعر: الصدر والعجز. */
+  verses?: [string, string][];
+  topic?: string;
+  bookId?: number;
+  /** المصدر عندما لا يوجد كتاب. */
+  source?: string;
+  writer?: string;
+  volume?: number;
+  page?: number;
+  comment?: string;
+}
+export interface Note extends NoteInput {
+  id: number;
+  uid: string;
+  imageId?: string;
+  createdAt: number;
+  updatedAt: number;
+  norm: string;
+}
+
 export interface BookFilter {
   sectionId?: number;
   bookcaseId?: number;
