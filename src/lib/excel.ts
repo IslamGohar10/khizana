@@ -1,5 +1,6 @@
 // تصدير الكتب والفوائد إلى ملف Excel (.xlsx) بأوراق من اليمين لليسار. يُكتب الملف مباشرة (XML داخل ZIP).
 import { strToU8, zipSync } from 'fflate';
+import { hijriDate } from './hijri';
 import { statusLabel, type Book, type NamedItem, type Note } from './models';
 import { noteKind, noteSource } from './notes';
 import type { LibraryState } from './store';
@@ -66,6 +67,8 @@ export function buildXlsx(state: LibraryState): Uint8Array {
     { title: 'الرف', width: 12, value: (b) => shelf(b.shelfId) },
     { title: 'وصف', width: 40, value: (b) => b.description },
     { title: 'تاريخ الإضافة', width: 14, value: (b) => formatDate(b.createdAt) },
+    { title: 'تاريخ إتمام القراءة', width: 18, value: (b) => (b.finishedAt === undefined ? undefined : formatDate(b.finishedAt)) },
+    { title: 'التاريخ الهجري للإتمام', width: 22, value: (b) => (b.finishedAt === undefined ? undefined : hijriDate(b.finishedAt)) },
   ];
   const booksById = new Map(state.books.map((b) => [b.id, b]));
   const source = (n: Note) => noteSource(n, booksById.get(n.bookId ?? -1));

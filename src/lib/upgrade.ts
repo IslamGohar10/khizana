@@ -2,10 +2,11 @@
 import type { IDBPDatabase, IDBPTransaction, StoreNames } from 'idb';
 import { normalizeArabic } from './arabic';
 import { nameKey, withNorms } from './library';
-import type { ListKind, NamedItem } from './models';
+import { DEFAULT_LISTS, lastSessionStart } from './lists';
+import type { ListKind, NamedItem, ReadingList } from './models';
 import type { KhizanaSchema } from './store';
 
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 type Item = { id: number; name: string };
 type Placed = { bookcaseId?: number; shelfId?: number };
@@ -97,6 +98,14 @@ export async function upgradeDb(db: IDBPDatabase<KhizanaSchema>, oldVersion: num
       db.createObjectStore('sessions', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('notes', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('meta');
+    }
+    if (oldVersion < 4) {
+      const lists = db.createObjectStore('readingLists', { keyPath: 'id', autoIncrement: true });
+      for (const name of DEFAULT_LISTS) await lists.add({ name, nameNorm: normalizeArabic(name), entries: [] } as unknown as ReadingList);
+      const last = lastSessionStart(await tx.objectStore('sessions').getAll());
+      for (const b of await tx.objectStore('books').getAll()) {
+        if (b.status === 2 && last.has(b.id)) await tx.objectStore('books').put({ ...b, finishedAt: last.get(b.id) });
+      }
     }
   } catch (e) {
     console.error('upgrade failed:', e);

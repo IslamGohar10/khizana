@@ -2,10 +2,11 @@
 // الملفات مخزنة بلا ضغط (الصور JPEG مضغوطة أصلاً)، فتُقرأ كل صورة مباشرة من الملف عند الاستعادة دون تحميل النسخة كلها في الذاكرة.
 import { inflateSync, strFromU8, strToU8, Zip, ZipPassThrough } from 'fflate';
 import { normalizeArabic } from './arabic';
-import { STATUSES, UserFacingError, type Book, type NamedItem, type Note, type NoteInput, type Session, type Shelf } from './models';
+import { STATUSES, UserFacingError, type Book, type ListEntry, type NamedItem, type Note, type NoteInput, type ReadingList, type Session, type Shelf } from './models';
 import { NOTE_KINDS, noteErrors } from './notes';
 import type { ImageChange, Library } from './store';
 import { nameKey } from './library';
+import { DEFAULT_LISTS, lastSessionStart, saneTime } from './lists';
 import { convertShelves, renorm } from './upgrade';
 
 export const BACKUP_FORMAT = 'khizana-backup';
@@ -14,8 +15,8 @@ const imagePath = (key: string) => `images/${key}.jpg`;
 
 export interface BackupData {
   format: typeof BACKUP_FORMAT;
-  /** 1: الرفوف قائمة واحدة مشتركة. 2: لكل وحدة رفوفها. 3: الجلسات والفوائد. */
-  version: 3;
+  /** 1: الرفوف قائمة واحدة مشتركة. 2: لكل وحدة رفوفها. 3: الجلسات والفوائد. 4: قوائم القراءة وتاريخ الإتمام والهدف. */
+  version: 4;
   exportedAt: number;
   sections: NamedItem[];
   bookcases: NamedItem[];
@@ -23,6 +24,8 @@ export interface BackupData {
   books: Book[];
   sessions: Session[];
   notes: Note[];
+  readingLists: ReadingList[];
+  goal?: number;
 }
 
 // ---------- الإنشاء ----------
@@ -31,7 +34,7 @@ export async function createBackup(lib: Library): Promise<Blob> {
   const state = lib.getState();
   const data: BackupData = {
     format: BACKUP_FORMAT,
-    version: 3,
+    version: 4,
     exportedAt: Date.now(),
     sections: state.sections,
     bookcases: state.bookcases,
@@ -39,6 +42,8 @@ export async function createBackup(lib: Library): Promise<Blob> {
     books: state.books,
     sessions: state.sessions,
     notes: state.notes,
+    readingLists: state.readingLists,
+    goal: state.goal,
   };
 
   const parts: Blob[] = [];
@@ -170,6 +175,8 @@ export interface ImportSummary {
   listsCreated: number;
   sessions: number;
   notes: number;
+  /** كتب أُضيفت إلى قوائم القراءة. */
+  listed: number;
 }
 
 /** يدمج النسخة الاحتياطية في المكتبة الحالية. الكتب المكررة (نفس العنوان والمؤلف) تُتخطى،
@@ -186,10 +193,11 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
   }
   if (raw?.format !== BACKUP_FORMAT) throw new UserFacingError('الملف ليس نسخة احتياطية من الخزانة الجوهرية');
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) throw new UserFacingError('هذه النسخة الاحتياطية من إصدار أحدث من التطبيق');
+  if (![1, 2, 3, 4].includes(raw.version as number)) throw new UserFacingError('هذه النسخة الاحتياطية من إصدار أحدث من التطبيق');
   if (!Array.isArray(raw.books)) throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
 
-  const summary: ImportSummary = { added: 0, duplicates: 0, invalid: 0, listsCreated: 0, sessions: 0, notes: 0 };
+  const summary: ImportSummary = { added: 0, duplicates: 0, invalid: 0, listsCreated: 0, sessions: 0, notes: 0, listed: 0 };
+  const wasEmpty = !lib.getState().books.length;
 
   let sections = parseItems(raw.sections);
   let bookcases = parseItems(raw.bookcases);
@@ -241,6 +249,11 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     }
   }
 
+  const list = (v: unknown) => (Array.isArray(v) ? v : []) as (Record<string, unknown> | null)[];
+  const time = (v: unknown) => (saneTime(int(v) ?? NaN) ? int(v) : undefined);
+  // قبل الإصدار 4 لا يوجد تاريخ إتمام، فتُستخدم آخر جلسة كما في ترقية البيانات
+  const lastSession = lastSessionStart((raw.version as number) < 4 ? list(raw.sessions).flatMap((s) => (int(s?.bookId) !== undefined && int(s?.start) !== undefined ? [{ bookId: int(s!.bookId)!, start: int(s!.start)! }] : [])) : []);
+
   const bookIds = new Map<number | undefined, number>();
   for (const b of books) {
     const title = str(b.title);
@@ -268,6 +281,7 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
         volumes: positive(b.volumes),
         pages: positive(b.pages),
         status: STATUSES.find((s) => s.value === status)?.value ?? 0,
+        finishedAt: time(b.finishedAt) ?? lastSession.get(int(b.id) ?? NaN),
         bookcaseId: unitIds.get(b.bookcaseId),
         shelfId: shelfIds.get(b.shelfId),
         description: str(b.description),
@@ -281,7 +295,6 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
   bookIds.delete(undefined); // كتاب بلا معرّف لا ترتبط به جلسات
 
   // الجلسات والفوائد تُعرف بمعرّفها الثابت، فلا تتكرر عند الاستعادة مرتين
-  const list = (v: unknown) => (Array.isArray(v) ? v : []) as (Record<string, unknown> | null)[];
   const seen = new Set([...lib.getState().sessions, ...lib.getState().notes].map((x) => x.uid));
   const isNew = (uid: string) => !seen.has(uid) && !!seen.add(uid);
 
@@ -289,7 +302,7 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
   for (const s of list(raw.sessions)) {
     const uid = str(s?.uid);
     const bookId = bookIds.get(int(s?.bookId));
-    const [start, from, to] = [int(s?.start), positive(s?.from), positive(s?.to)];
+    const [start, from, to] = [time(s?.start), positive(s?.from), positive(s?.to)];
     if (!uid || bookId === undefined || start === undefined || !from || !to || to < from) summary.invalid++;
     else if (isNew(uid)) sessions.push({ uid, bookId, start, from, to, volume: positive(s!.volume), minutes: positive(s!.minutes) });
   }
@@ -327,5 +340,32 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     await lib.saveNote(note, image, { uid, createdAt: int(n!.createdAt) ?? Date.now() });
     summary.notes++;
   }
+
+  // قوائم القراءة: تُطابق بالاسم، ويُضاف إلى آخرها ما ليس فيها
+  const readingLists = list(raw.readingLists).flatMap((l) => {
+    const name = str(l?.name);
+    const entries = list(l?.entries).flatMap((e): ListEntry[] => {
+      const bookId = bookIds.get(int(e?.bookId));
+      if (bookId !== undefined) return [{ bookId }];
+      const from = int(e?.bookId) === undefined ? e : books.find((b) => b.id === e!.bookId); // كتاب بياناته ناقصة
+      const title = str(from?.title);
+      return title ? [{ title, author: str(from!.author) }] : [];
+    });
+    return name ? [{ name, nameNorm: normalizeArabic(name), entries }] : [];
+  });
+  for (const l of readingLists) {
+    const now = lib.getState().readingLists.find((x) => x.nameNorm === l.nameNorm);
+    if (now) await lib.updateReadingList(now.id, { entries: (old) => [...old, ...lib.resolveEntries(l.entries)] });
+    else await lib.addReadingList(l.name, lib.resolveEntries(l.entries));
+    summary.listed += lib.getState().readingLists.find((x) => x.nameNorm === l.nameNorm)!.entries.length - (now?.entries.length ?? 0);
+  }
+  // جهاز جديد: القوائم الابتدائية التي حذفها المستخدم أو أعاد تسميتها لا تعود
+  if (wasEmpty && readingLists.length) {
+    for (const l of lib.getState().readingLists) {
+      if (!l.entries.length && DEFAULT_LISTS.includes(l.name) && !readingLists.some((x) => x.nameNorm === l.nameNorm)) await lib.deleteReadingList(l.id);
+    }
+  }
+  const goal = positive(raw.goal);
+  if (goal && lib.getState().goal === undefined) await lib.setGoal(goal);
   return summary;
 }

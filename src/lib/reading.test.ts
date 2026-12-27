@@ -170,7 +170,7 @@ describe('النسخ الاحتياطي للقراءة والفوائد', () => 
     expect(n).toMatchObject({ bookId: mine, volume: 3, page: 4, comment: 'تعليق', createdAt: lib.getState().notes[0].createdAt });
     expect(await (await target.getImage(n.imageId!, true))!.text()).toBe('PHOTO-t');
     expect(s.notes.find((x) => x.kind === 'poetry')).toMatchObject({ verses: [['صدر', 'عجز'], ['صدر٢', '']], source: 'ديوان' });
-    expect(await restoreBackup(target, file)).toEqual({ added: 0, duplicates: 2, invalid: 0, listsCreated: 0, sessions: 0, notes: 0 });
+    expect(await restoreBackup(target, file)).toEqual({ added: 0, duplicates: 2, invalid: 0, listsCreated: 0, sessions: 0, notes: 0, listed: 0 });
   });
 
   it('طبعتان بالعنوان نفسه: كل جلسة تعود إلى طبعتها', async () => {

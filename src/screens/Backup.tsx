@@ -47,6 +47,7 @@ export function Backup() {
           s.duplicates && `كتب موجودة مسبقًا: ${ar(s.duplicates)}.`,
           s.sessions && `جلسات القراءة المضافة: ${ar(s.sessions)}.`,
           s.notes && `الفوائد والمختارات المضافة: ${ar(s.notes)}.`,
+          s.listed && `كتب أُضيفت إلى قوائم القراءة: ${ar(s.listed)}.`,
           s.listsCreated && `أقسام ووحدات وأرفف مضافة: ${ar(s.listsCreated)}.`,
           s.invalid && `عناصر تُخطّيت لنقص بياناتها: ${ar(s.invalid)}.`,
         ]
@@ -67,7 +68,7 @@ export function Backup() {
             <span>
               <strong>إنشاء نسخة احتياطية</strong>
               <small className="muted">
-                الكتب والجلسات والفوائد والصور في ملف ZIP.{' '}
+                الكتب والجلسات والفوائد وقوائم القراءة والصور في ملف ZIP.{' '}
                 {lastBackup ? `آخر نسخة: ${formatDate(lastBackup)}` : 'لم تُنشأ نسخة بعد.'}
               </small>
             </span>

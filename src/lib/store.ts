@@ -6,10 +6,12 @@ import {
   UserFacingError,
   type Book,
   type BookInput,
+  type ListEntry,
   type ListKind,
   type NamedItem,
   type Note,
   type NoteInput,
+  type ReadingList,
   type Session,
   type SessionInput,
   type Shelf,
@@ -17,6 +19,7 @@ import {
   type Timer,
 } from './models';
 import { ar, normalizeArabic } from './arabic';
+import { linkBook, mapEntries, uniqueEntries } from './lists';
 import { noteErrors, noteNorm } from './notes';
 import { sessionErrors } from './reading';
 import { DB_VERSION, upgradeDb } from './upgrade';
@@ -29,8 +32,9 @@ export interface KhizanaSchema extends DBSchema {
   shelves: { key: number; value: Shelf; indexes: { unitName: [number, string] } };
   sessions: { key: number; value: Session };
   notes: { key: number; value: Note };
-  /** timer: الجلسة الجارية. */
-  meta: { key: 'timer'; value: Timer };
+  readingLists: { key: number; value: ReadingList };
+  /** timer: الجلسة الجارية. goal: عدد الكتب المستهدف في السنة الهجرية. */
+  meta: { key: 'timer' | 'goal'; value: Timer | number };
 }
 
 export interface LibraryState {
@@ -40,7 +44,9 @@ export interface LibraryState {
   shelves: Shelf[];
   sessions: Session[];
   notes: Note[];
+  readingLists: ReadingList[];
   timer?: Timer;
+  goal?: number;
 }
 
 /** الصورة عند الحفظ: إبقاء الحالية، أو حذفها، أو استبدالها (الكاملة + المصغرة). */
@@ -67,16 +73,19 @@ export class Library {
         on.outdated?.();
       },
     });
-    const [books, sections, bookcases, shelves, sessions, notes, timer] = await Promise.all([
+    const [books, sections, bookcases, shelves, sessions, notes, readingLists, savedTimer, goal] = await Promise.all([
       db.getAll('books'),
       db.getAll('sections'),
       db.getAll('bookcases'),
       db.getAll('shelves'),
       db.getAll('sessions'),
       db.getAll('notes'),
+      db.getAll('readingLists'),
       db.get('meta', 'timer'),
+      db.get('meta', 'goal'),
     ]);
-    return new Library(db, { books, sections: sortItems(sections), bookcases: sortItems(bookcases), shelves: sortItems(shelves), sessions, notes, timer: books.some((b) => b.id === timer?.bookId) ? timer : undefined });
+    const timer = savedTimer as Timer | undefined;
+    return new Library(db, { books, sections: sortItems(sections), bookcases: sortItems(bookcases), shelves: sortItems(shelves), sessions, notes, readingLists, goal: goal as number | undefined, timer: books.some((b) => b.id === timer?.bookId) ? timer : undefined });
   }
 
   close() {
@@ -164,8 +173,8 @@ export class Library {
   isDuplicate = (title: string, author: string, excludeId?: number) =>
     hasDuplicate(this.state.books, title, author, excludeId);
 
-  /** [createdAt] يُستخدم عند الاستعادة للإبقاء على تاريخ الإضافة الأصلي. */
-  async saveBook(input: BookInput, image: ImageChange = { kind: 'keep' }, createdAt?: number): Promise<number> {
+  /** [createdAt] يُستخدم عند الاستعادة للإبقاء على تاريخ الإضافة الأصلي. [wish] العنصر الذي أُضيف الكتاب من أجله في قائمة قراءة. */
+  async saveBook(input: BookInput, image: ImageChange = { kind: 'keep' }, createdAt?: number, wish?: ListEntry): Promise<number> {
     const old = input.id === undefined ? undefined : this.state.books.find((b) => b.id === input.id);
     if (input.id !== undefined && !old) throw new UserFacingError('الكتاب غير موجود');
 
@@ -183,15 +192,21 @@ export class Library {
     const now = Date.now();
     const shelf = this.state.shelves.find((s) => s.id === input.shelfId);
     const shelfId = shelf && shelf.bookcaseId === input.bookcaseId ? shelf.id : undefined; // الرف يتبع الوحدة المختارة
-    const draft = withNorms({ ...input, shelfId, id: input.id ?? 0, imageId, createdAt: old?.createdAt ?? createdAt ?? now, updatedAt: now });
+    const draft = withNorms({ ...input, finishedAt: input.status === 2 ? input.finishedAt : undefined, shelfId, id: input.id ?? 0, imageId, createdAt: old?.createdAt ?? createdAt ?? now, updatedAt: now });
     let book: Book;
+    let lists = this.state.readingLists;
     try {
       if (old) {
         await this.db.put('books', draft);
         book = draft;
       } else {
         const { id: _, ...rest } = draft;
-        book = { ...draft, id: await this.db.add('books', rest as Book) };
+        const tx = this.db.transaction(['books', 'readingLists'], 'readwrite');
+        book = { ...draft, id: await tx.objectStore('books').add(rest as Book) };
+        const linked = linkBook(lists, book, wish);
+        for (const l of linked.changed) await tx.objectStore('readingLists').put(l);
+        await tx.done;
+        lists = linked.all;
       }
     } catch (e) {
       if (newImageId) await this.deleteImage(newImageId); // لا نترك صورة يتيمة إذا فشل الحفظ
@@ -199,19 +214,20 @@ export class Library {
     }
     if (old?.imageId && old.imageId !== imageId) await this.deleteImage(old.imageId);
 
-    this.set({ books: old ? this.state.books.map((b) => (b.id === book.id ? book : b)) : [...this.state.books, book] });
+    this.set({ books: old ? this.state.books.map((b) => (b.id === book.id ? book : b)) : [...this.state.books, book], readingLists: lists });
     return book.id;
   }
 
-  async setStatus(id: number, status: Status) {
+  /** [finishedAt] متى اكتملت قراءته إن أصبح «مقروءاً». */
+  async setStatus(id: number, status: Status, finishedAt = Date.now()) {
     const book = this.state.books.find((b) => b.id === id);
-    if (!book) return;
-    const updated = { ...book, status, updatedAt: Date.now() };
+    if (!book || book.status === status) return; // الضغط مرة ثانية على «مقروء» لا يغيّر تاريخ الإتمام
+    const updated = { ...book, status, finishedAt: status === 2 ? finishedAt : undefined, updatedAt: Date.now() };
     await this.db.put('books', updated);
     this.set({ books: this.state.books.map((b) => (b.id === id ? updated : b)) });
   }
 
-  /** يحذف الكتاب وجلساته. تبقى فوائده، ويُحفظ فيها اسم الكتاب والمؤلف. */
+  /** يحذف الكتاب وجلساته. تبقى فوائده ومكانه في قوائم القراءة، ويُحفظ فيها اسم الكتاب والمؤلف. */
   async deleteBook(id: number) {
     const book = this.state.books.find((b) => b.id === id);
     if (!book) return;
@@ -221,17 +237,20 @@ export class Library {
       const kept: Note = { ...n, bookId: undefined, source: book.title, writer: n.writer ?? book.author };
       return { ...kept, norm: noteNorm(kept) };
     });
-    const tx = this.db.transaction(['books', 'images', 'sessions', 'notes', 'meta'], 'readwrite');
+    const lists = mapEntries(this.state.readingLists, (e) => (e.bookId === id ? { title: book.title, author: book.author } : e));
+    const tx = this.db.transaction(['books', 'images', 'sessions', 'notes', 'readingLists', 'meta'], 'readwrite');
     const work: Promise<unknown>[] = [tx.objectStore('books').delete(id)];
     if (book.imageId) for (const k of [book.imageId, thumbKey(book.imageId)]) work.push(tx.objectStore('images').delete(k));
     for (const s of sessions) if (s.bookId === id) work.push(tx.objectStore('sessions').delete(s.id));
     notes.forEach((n, i) => n !== this.state.notes[i] && work.push(tx.objectStore('notes').put(n)));
+    for (const l of lists.changed) work.push(tx.objectStore('readingLists').put(l));
     if (timer?.bookId === id) work.push(tx.objectStore('meta').delete('timer'));
     await Promise.all([...work, tx.done]);
     this.set({
       books: this.state.books.filter((b) => b.id !== id),
       sessions: sessions.filter((s) => s.bookId !== id),
       notes,
+      readingLists: lists.all,
       timer: timer?.bookId === id ? undefined : timer,
     });
   }
@@ -297,6 +316,60 @@ export class Library {
     const ids = await Promise.all(list.map((s) => tx.store.add(s as Session)));
     await tx.done;
     this.set({ sessions: [...this.state.sessions, ...list.map((s, i) => ({ ...s, id: ids[i] }))] });
+  }
+
+  // ---------- قوائم القراءة ----------
+
+  private checkListName(name: string, exceptId?: number): string {
+    const n = name.trim();
+    if (!n) throw new UserFacingError('الاسم مطلوب');
+    const same = this.state.readingLists.find((l) => l.id !== exceptId && l.nameNorm === normalizeArabic(n));
+    if (same) throw new UserFacingError(`لديك قائمة باسم «${same.name}»`);
+    return n;
+  }
+
+  async addReadingList(name: string, entries: ListEntry[] = []): Promise<number> {
+    const n = this.checkListName(name);
+    const list = { name: n, nameNorm: normalizeArabic(n), entries: uniqueEntries(entries) } as ReadingList;
+    const id = await this.db.add('readingLists', list);
+    this.set({ readingLists: [...this.state.readingLists, { ...list, id }] });
+    return id;
+  }
+
+  private listUpdates: Promise<unknown> = Promise.resolve();
+  /** تغيير الاسم أو الكتب أو ترتيبها. التغييرات تُنفَّذ واحداً بعد الآخر، فلا يُلغي ضغطٌ سريع ما قبله. */
+  updateReadingList(id: number, change: { name?: string; entries?: (now: ListEntry[]) => ListEntry[] }): Promise<void> {
+    const run = this.listUpdates.then(() => this.applyListUpdate(id, change));
+    this.listUpdates = run.catch(() => {});
+    return run;
+  }
+  private async applyListUpdate(id: number, change: { name?: string; entries?: (now: ListEntry[]) => ListEntry[] }) {
+    const old = this.state.readingLists.find((l) => l.id === id);
+    if (!old) throw new UserFacingError('القائمة غير موجودة');
+    const name = change.name === undefined ? old.name : this.checkListName(change.name, id);
+    const list = { ...old, name, nameNorm: normalizeArabic(name), entries: uniqueEntries(change.entries?.(old.entries) ?? old.entries) };
+    await this.db.put('readingLists', list);
+    this.set({ readingLists: this.state.readingLists.map((l) => (l.id === id ? list : l)) });
+  }
+
+  /** كتاب مكتوب بالاسم وهو موجود في المكتبة يُربط بها. بلا مؤلف يكفي العنوان. */
+  resolveEntries = (entries: ListEntry[]): ListEntry[] =>
+    entries.map((e) => {
+      if (e.bookId !== undefined) return e;
+      const [title, author] = [normalizeArabic(e.title!), normalizeArabic(e.author ?? '')];
+      const book = this.state.books.find((b) => b.titleNorm === title && (!author || b.authorNorm === author));
+      return book ? { bookId: book.id } : e;
+    });
+
+  async deleteReadingList(id: number) {
+    await this.db.delete('readingLists', id);
+    this.set({ readingLists: this.state.readingLists.filter((l) => l.id !== id) });
+  }
+
+  async setGoal(goal?: number) {
+    if (goal === undefined) await this.db.delete('meta', 'goal');
+    else await this.db.put('meta', goal, 'goal');
+    this.set({ goal });
   }
 
   // ---------- الفوائد والمختارات ----------

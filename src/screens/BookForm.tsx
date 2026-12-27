@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import { useLibrary, useLibraryState } from '../app/context';
 import { resizeImage } from '../app/images';
 import { useUnsaved } from '../app/router';
-import { Cover, guarded, Header, Icon, ItemSelect } from '../app/ui';
+import { Cover, fromDateInput, guarded, Header, Icon, ItemSelect, toDateInput } from '../app/ui';
 import { ar, parseCount } from '../lib/arabic';
 import { shelfLabel, unitLabel } from '../lib/library';
 import { STATUSES, type Status } from '../lib/models';
@@ -11,17 +11,22 @@ import type { ImageChange } from '../lib/store';
 
 const optional = (s: string) => s.trim() || undefined;
 
-/** إضافة كتاب جديد (على الرف [shelfId] إن وُجد)، أو تعديل الكتاب [id]. */
-export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
+/** إضافة كتاب جديد (على الرف [shelfId]، أو من عنصر في قائمة قراءة [listed])، أو تعديل الكتاب [id]. */
+export function BookForm({ id, shelfId, listed }: { id?: number; shelfId?: number; listed?: { id: number; index: number } }) {
   const lib = useLibrary();
   const state = useLibraryState();
   const old = id === undefined ? undefined : state.books.find((b) => b.id === id);
 
+  // يُحفظ عند الفتح لأن الحفظ يستبدله في القائمة
+  const [wish] = useState(() => {
+    const entry = state.readingLists.find((l) => l.id === listed?.id)?.entries[listed!.index];
+    return entry?.bookId === undefined ? entry : undefined;
+  });
   const shelf = state.shelves.find((s) => s.id === shelfId);
 
   const [form, setForm] = useState(() => ({
-    title: old?.title ?? '',
-    author: old?.author ?? '',
+    title: old?.title ?? wish?.title ?? '',
+    author: old?.author ?? wish?.author ?? '',
     editor: old?.editor ?? '',
     publisher: old?.publisher ?? '',
     edition: old?.edition ?? '',
@@ -29,13 +34,14 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
     pages: ar(old?.pages ?? ''),
     description: old?.description ?? '',
     status: old?.status ?? (0 as Status),
+    finished: old?.finishedAt === undefined ? '' : toDateInput(old.finishedAt),
     sectionId: old?.sectionId,
     bookcaseId: old?.bookcaseId ?? shelf?.bookcaseId,
     shelfId: old?.shelfId ?? shelf?.id,
   }));
   const [image, setImage] = useState<ImageChange>({ kind: 'keep' });
   const [preview, setPreview] = useState<string>();
-  const [errors, setErrors] = useState<Partial<Record<'title' | 'author' | 'sectionId' | 'volumes' | 'pages', string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<'title' | 'author' | 'sectionId' | 'volumes' | 'pages' | 'finished', string>>>({});
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -86,6 +92,11 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
     setDirty(true);
   };
 
+  const setStatus = (status: Status) => {
+    // كتاب يُضاف الآن وهو مقروء قد يكون قُرئ منذ سنوات، فلا يُقترح له تاريخ اليوم
+    if (status === 2 && old && old.status !== 2 && !form.finished) update('finished', toDateInput(Date.now()));
+    update('status', status);
+  };
   const setUnit = (bookcaseId?: number) => {
     update('bookcaseId', bookcaseId);
     update('shelfId', undefined);
@@ -115,6 +126,12 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
     const pages = parseCount(form.pages);
     if (Number.isNaN(volumes)) e.volumes = 'رقم غير صحيح';
     if (Number.isNaN(pages)) e.pages = 'رقم غير صحيح';
+    let finishedAt: number | undefined;
+    if (form.status === 2 && form.finished) {
+      const same = old?.finishedAt !== undefined && form.finished === toDateInput(old.finishedAt);
+      finishedAt = same ? old.finishedAt! : fromDateInput(form.finished);
+      if (!same && !(finishedAt >= new Date(1900, 0, 1).getTime() && finishedAt <= Date.now())) e.finished = 'تاريخ غير صحيح أو في المستقبل';
+    }
     setErrors(e);
     if (Object.keys(e).length) return;
     if (lib.isDuplicate(form.title, form.author, id) && !confirm('يوجد كتاب بنفس العنوان والمؤلف.\nهل تريد الحفظ على أي حال؟')) {
@@ -135,11 +152,14 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
           volumes,
           pages,
           status: form.status,
+          finishedAt,
           bookcaseId: form.bookcaseId,
           shelfId: form.shelfId,
           description: optional(form.description),
         },
         image,
+        undefined,
+        wish,
       ),
     );
     setBusy(false);
@@ -238,7 +258,7 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
           </label>
           <label className="field">
           <span>حالة الكتاب</span>
-          <select value={form.status} onChange={(e) => update('status', Number(e.target.value) as Status)}>
+          <select value={form.status} onChange={(e) => setStatus(Number(e.target.value) as Status)}>
             {STATUSES.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
@@ -247,6 +267,13 @@ export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
           </select>
           </label>
         </div>
+        {form.status === 2 && (
+          <label className="field">
+            <span>تاريخ إتمام القراءة</span>
+            <input type="date" max={toDateInput(Date.now())} value={form.finished} onChange={(e) => update('finished', e.target.value)} aria-invalid={!!errors.finished} />
+            {errors.finished ? <small className="error">{errors.finished}</small> : <small className="muted">يُحسب به الكتاب في شهره وسنته. اتركه فارغًا إن كنت لا تذكره.</small>}
+          </label>
+        )}
         <ItemSelect
           label="الوحدة"
           noneLabel="—"

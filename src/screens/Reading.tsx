@@ -3,11 +3,12 @@ import { useLibrary, useLibraryState, useSessionsByBook } from '../app/context';
 import { useUnsaved } from '../app/router';
 import { BookList, BookSearch, Cover, dayLabel, Empty, formatDuration, fromDateInput, guarded, Header, Icon, ProgressLine, Tabs, toDateInput } from '../app/ui';
 import { ar, countOf, parseCount } from '../lib/arabic';
+import { hijriDate } from '../lib/hijri';
 import type { Book, Session, SessionInput } from '../lib/models';
 import { newestFirst, nextStart, progressOf, recentTotals, sessionErrors, type SessionErrors } from '../lib/reading';
 import type { Library } from '../lib/store';
 
-function ReadingTabs({ active }: { active: string }) {
+export function ReadingTabs({ active }: { active: string }) {
   return (
     <Tabs
       label="أقسام القراءة"
@@ -15,6 +16,7 @@ function ReadingTabs({ active }: { active: string }) {
       items={[
         ['now', '#/reading', 'الحالية'],
         ['done', '#/reading-done', 'المكتملة'],
+        ['lists', '#/lists', 'القوائم'],
         ['sessions', '#/sessions', 'الجلسات'],
       ]}
     />
@@ -81,7 +83,7 @@ export function ReadingNow() {
 export function ReadingDone() {
   const { books } = useLibraryState();
   const sessions = useSessionsByBook();
-  const done = useMemo(() => books.filter((b) => b.status === 2).sort((a, b) => b.updatedAt - a.updatedAt), [books]);
+  const done = useMemo(() => books.filter((b) => b.status === 2).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0) || b.updatedAt - a.updatedAt), [books]);
   const summary = (list: Session[] = []) => {
     if (!list.length) return 'بلا جلسات مسجلة';
     const minutes = list.reduce((n, s) => n + (s.minutes ?? 0), 0);
@@ -94,7 +96,12 @@ export function ReadingDone() {
       {done.length ? (
         <>
           <p className="count">{countOf(done.length, 'book')} تمت قراءتها</p>
-          <BookList books={done} extra={(b) => <span>{summary(sessions.get(b.id))}</span>} />
+          <BookList books={done} extra={(b) => (
+              <>
+                <span>{b.finishedAt === undefined ? 'بلا تاريخ إتمام' : `أتممته في ${hijriDate(b.finishedAt)}`}</span>
+                <span>{summary(sessions.get(b.id))}</span>
+              </>
+            )} />
         </>
       ) : (
         <Empty icon="read">الكتب التي حالتها «مقروء» تظهر هنا.</Empty>
@@ -360,8 +367,9 @@ function SessionForm({ book, sessions, old, timerStart }: { book: Book; sessions
     allowLeave();
     const now = lib.getState();
     const saved = now.books.find((b) => b.id === book.id)!;
-    if (saved.status !== 2 && progressOf(saved, now.sessions.filter((s) => s.bookId === book.id)).done && confirm('قرأت كل صفحات الكتاب.\nهل تريد تغيير حالته إلى «مقروء»؟')) {
-      await guarded(() => lib.setStatus(book.id, 2));
+    const all = now.sessions.filter((s) => s.bookId === book.id);
+    if (saved.status !== 2 && progressOf(saved, all).done && confirm('قرأت كل صفحات الكتاب.\nهل تريد تغيير حالته إلى «مقروء»؟')) {
+      await guarded(() => lib.setStatus(book.id, 2, timerStart === undefined ? Math.min(Date.now(), Math.max(...all.map((s) => s.start))) : undefined)); // جلسة سابقة: الكتاب اكتمل يومها لا اليوم
     }
     if (old) history.back();
     else location.replace(timerStart === undefined ? '#/sessions' : '#/reading');

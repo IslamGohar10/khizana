@@ -21,14 +21,16 @@ The library opens in one window at a time; a second window waits until the first
 | Sections: add, rename, and delete only when no book uses them. Near-duplicate names are blocked. | Done |
 | Units (وحدات), each with its own shelves (أرفف): a map with book counts, the books on each shelf, add, rename, and delete when empty | Done |
 | Page count, and four statuses: غير مقروء, قيد القراءة, تم تصفحه, مقروء | Done |
-| Home page: continue reading, counts, quick actions, latest notes, and a reminder when the last backup is more than 30 days old | Done |
+| Home page: today's Hijri date (Umm al-Qura), swipe through the books being read, books finished this Hijri month and year, a yearly goal, counts, quick actions, latest notes, and a reminder when the last backup is more than 30 days old | Done |
 | Reading sessions: a timer that survives closing the app, sessions entered by hand, progress per book (per volume for multi-volume books), history and 7-day totals | Done |
+| Finish date per book, set when it becomes مقروء and editable in the book form. Statistics count finished books by Hijri month and year, and for the current Gregorian month and year. Read books without a date aren't counted. | Done |
+| Reading lists (قوائم القراءة): six subject lists to start with; add, rename, delete, reorder. A list can hold books you don't own yet, and adding one to the library links it in every list. | Done |
 | Notes (الفوائد) and poetry and prose selections (المختارات): text or a cropped photo, topic, volume and page, comment, search and topic filter. Deleting a book keeps its notes with the book's title and author. | Done |
 | Share a note as an image, with an option to include your comment | Done, not yet tried on a phone |
 | Light, dark and automatic themes. Amiri and Cairo fonts are bundled, so they work offline. | Done |
 | Statistics: totals (books, volumes, covers), by status, by section, by unit | Done |
 | Excel export (.xlsx, right-to-left, frozen header, filters): one sheet for books, one for notes and selections | Done |
-| Backup: a ZIP with `data.json`, sessions and notes included, and all images | Done |
+| Backup: a ZIP with `data.json`, sessions, notes, reading lists and the goal included, and all images | Done |
 | Restore **merges** into the current library: books with the same title and author are skipped, lists are matched by name, and sessions and notes already present are skipped. Running it again after an interruption is safe. | Done |
 | Install on a phone and work offline (PWA: `public/manifest.webmanifest`, `public/sw.js`) | Done, needs HTTPS hosting |
 | Android app (Capacitor): a signed APK is built by GitHub Actions for each version tag | Done, not yet built or tried on a phone |
@@ -85,6 +87,8 @@ In the app, backups and Excel files open Android's share menu, where you can sav
 - `src/lib/arabic.ts`: `normalizeArabic()`. Every search and every stored search field goes through it.
 - `src/lib/library.ts`: pure functions for search, filtering, sorting, the duplicate check and name checks.
 - `src/lib/reading.ts`: pure functions for sessions: progress, the next page, validation.
+- `src/lib/hijri.ts`: Hijri dates and the counts of finished books.
+- `src/lib/lists.ts`: reading list entries: linking to library books, removing duplicates.
 - `src/lib/notes.ts`: note types, validation and search.
 - `src/lib/store.ts`: `Library`, the IndexedDB storage (database `khizana`; the version is `DB_VERSION` in `upgrade.ts`) plus an in-memory copy that the screens read.
 - `src/lib/upgrade.ts`: converts data saved by older versions. The database upgrade and the restore of old backups both use it.

@@ -42,6 +42,8 @@ export interface BookInput {
   /** مجموع صفحات كل المجلدات. */
   pages?: number;
   status: Status;
+  /** متى اكتملت قراءته. للكتاب المقروء فقط، وقد لا يُعرف. */
+  finishedAt?: number;
   bookcaseId?: number;
   shelfId?: number;
   description?: string;
@@ -80,6 +82,17 @@ export interface Session extends SessionInput {
 export interface Timer {
   bookId: number;
   start: number;
+}
+
+/** كتاب من المكتبة (bookId)، أو كتاب لم يُقتنَ بعد (title). */
+export interface ListEntry {
+  bookId?: number;
+  title?: string;
+  author?: string;
+}
+/** قائمة قراءة، وكتبها بالترتيب الذي اختاره المستخدم. */
+export interface ReadingList extends NamedItem {
+  entries: ListEntry[];
 }
 
 export type NoteKind = 'benefit' | 'poetry' | 'prose';

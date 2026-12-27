@@ -18,6 +18,7 @@ export type Route =
   | { name: 'books' }
   | { name: 'book'; id: number }
   | { name: 'new'; shelfId?: number }
+  | { name: 'new-listed'; id: number; index: number }
   | { name: 'edit'; id: number }
   | { name: 'settings' }
   | { name: 'stats' }
@@ -28,6 +29,9 @@ export type Route =
   | { name: 'unit-new' }
   | { name: 'reading' }
   | { name: 'reading-done' }
+  | { name: 'lists' }
+  | { name: 'list'; id: number }
+  | { name: 'list-add'; id: number }
   | { name: 'sessions' }
   | { name: 'choose-book'; manual: boolean }
   | { name: 'timer' }
@@ -48,6 +52,8 @@ export function parseHash(hash: string): Route {
     case 'note':
     case 'note-edit':
     case 'note-share':
+    case 'list':
+    case 'list-add':
       if (Number.isInteger(id)) return { name: page, id };
       break;
     case 'new':
@@ -59,6 +65,7 @@ export function parseHash(hash: string): Route {
     case 'unit-new':
     case 'reading':
     case 'reading-done':
+    case 'lists':
     case 'sessions':
     case 'timer':
     case 'finish':
@@ -74,6 +81,7 @@ export function parseHash(hash: string): Route {
     const [bookId, volume, page] = rest.map((v) => parseCount(v) || undefined);
     return { name: 'note-new', start: { kind: NOTE_KINDS.find((k) => k.value === arg)?.value ?? 'benefit', bookId, volume, page } };
   }
+  if (page === 'new-listed') return { name: 'new-listed', id, index: Number(rest[0]) };
   if (page === 'choose-book') return { name: 'choose-book', manual: arg === 'manual' };
   return { name: 'home' };
 }

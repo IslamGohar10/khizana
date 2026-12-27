@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useLibraryState } from '../app/context';
 import { Header } from '../app/ui';
-import { ar } from '../lib/arabic';
+import { ar, countOf } from '../lib/arabic';
+import { finishStats, HIJRI_MONTHS } from '../lib/hijri';
 import { computeStats, unitLabel } from '../lib/library';
 import { STATUSES } from '../lib/models';
 
@@ -29,6 +30,8 @@ export function Stats() {
   const state = useLibraryState();
   const s = useMemo(() => computeStats(state.books, state.sections, state.bookcases), [state.books, state.sections, state.bookcases]);
 
+  const f = useMemo(() => finishStats(state.books), [state.books]);
+
   return (
     <>
       <Header title="الإحصاءات" back />
@@ -52,6 +55,41 @@ export function Stats() {
               <span>بصورة غلاف</span>
             </div>
           </div>
+
+          <h2>الكتب التي أتممتها</h2>
+          <dl className="card info">
+            <div>
+              <dt>هذا الشهر الميلادي</dt>
+              <dd>{ar(f.gregorianMonth)}</dd>
+            </div>
+            <div>
+              <dt>هذه السنة الميلادية</dt>
+              <dd>{ar(f.gregorianYear)}</dd>
+            </div>
+          </dl>
+          {f.years.map((y) => (
+            <div key={y.year} className="card">
+              <h3>
+                {ar(y.year)} هـ: {countOf(y.total, 'book')}
+              </h3>
+              <dl className="info flush">
+                {y.months.map(
+                  (n, i) =>
+                    n > 0 && (
+                      <div key={i}>
+                        <dt>{HIJRI_MONTHS[i]}</dt>
+                        <dd>{ar(n)}</dd>
+                      </div>
+                    ),
+                )}
+              </dl>
+            </div>
+          ))}
+          {f.undated > 0 && (
+            <a className="card reminder" href="#/reading-done">
+              <span>كتب مقروءة بلا تاريخ إتمام، فلا تُحسب هنا: {ar(f.undated)}. افتح الكتاب ثم «تعديل» لإضافة التاريخ.</span>
+            </a>
+          )}
 
           <h2>حالة القراءة</h2>
           <div className="card">

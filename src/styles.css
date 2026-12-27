@@ -1302,6 +1302,118 @@ a.tile:hover,
   color: var(--gold);
 }
 
+.home-title .today {
+  margin-bottom: 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #e7c9a5;
+}
+.flip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flip::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flip {
+    scroll-behavior: smooth;
+  }
+}
+.flip li {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px; /* يُبقي إطار التركيز ظاهراً */
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.flip-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-block: -8px;
+}
+.flip-nav > span {
+  display: flex;
+  gap: 6px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 25%, transparent);
+}
+.dot.on {
+  background: var(--primary);
+}
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: start;
+  cursor: pointer;
+}
+.goal:hover {
+  border-color: var(--gold);
+}
+.goal .bar-fill {
+  display: block;
+  background: var(--gold);
+}
+.goal .muted {
+  font-size: 0.85rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- قوائم القراءة ---------- */
+
+.plain {
+  list-style: none;
+  margin: 0;
+}
+.list-head {
+  padding: 8px 16px 0;
+}
+.done-mark {
+  color: var(--reading) !important;
+}
+.done-mark .icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.row-actions {
+  display: flex;
+  flex: none;
+}
+.row-actions .icon-btn {
+  width: 40px;
+}
+.book-row.wrap {
+  flex-wrap: wrap;
+}
+.info.flush {
+  margin: 0;
+}
+
 /* ---------- رسائل ---------- */
 
 .toast {

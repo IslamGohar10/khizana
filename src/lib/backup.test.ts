@@ -131,7 +131,7 @@ describe('excel & stats', () => {
     ]);
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
     expect(sheet).toContain('rightToLeft="1"');
-    expect(sheet).toContain('<autoFilter ref="A1:M3"/>');
+    expect(sheet).toContain('<autoFilter ref="A1:O3"/>');
     expect(sheet).toContain('<c r="G3"><v>15</v></c>'); // عدد المجلدات رقم؛ المغني بعد إحياء في الترتيب
     expect(sheet).toContain('سطر &lt;2&gt; &amp; &quot;3&quot;');
     expect(sheet).toContain('2020/01/02');

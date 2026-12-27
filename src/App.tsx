@@ -6,6 +6,7 @@ import { BookDetails } from './screens/BookDetails';
 import { BookForm } from './screens/BookForm';
 import { BooksScreen, type BrowseState } from './screens/BooksScreen';
 import { Home, More } from './screens/Home';
+import { ListAdd, Lists, ListScreen } from './screens/Lists';
 import { NoteForm } from './screens/NoteForm';
 import { NoteDetails, Notes, ShareNote } from './screens/Notes';
 import { ChooseBook, EditSession, FinishSession, NewSession, ReadingDone, ReadingNow, Sessions, TimerScreen } from './screens/Reading';
@@ -26,7 +27,7 @@ type Tab = (typeof TABS)[number]['id'];
 /** شاشات كل تبويب. غير المذكور يتبع «مكتبتي». */
 const SCREENS: Partial<Record<Tab, Route['name'][]>> = {
   home: ['home'],
-  reading: ['reading', 'reading-done', 'sessions', 'choose-book', 'timer', 'finish', 'session', 'session-new'],
+  reading: ['reading', 'reading-done', 'lists', 'list', 'list-add', 'sessions', 'choose-book', 'timer', 'finish', 'session', 'session-new'],
   notes: ['notes', 'poetry', 'prose', 'note', 'note-new', 'note-edit', 'note-share'],
   more: ['more', 'stats', 'backup', 'settings'],
 };
@@ -63,6 +64,8 @@ export function App() {
         return <BookDetails key={route.id} id={route.id} />;
       case 'new':
         return <BookForm key="new" shelfId={route.shelfId} />;
+      case 'new-listed':
+        return <BookForm key="new" listed={route} />;
       case 'edit':
         return <BookForm key={`edit-${route.id}`} id={route.id} />;
       case 'stats':
@@ -83,6 +86,12 @@ export function App() {
         return <ReadingNow />;
       case 'reading-done':
         return <ReadingDone />;
+      case 'lists':
+        return <Lists />;
+      case 'list':
+        return <ListScreen key={route.id} id={route.id} />;
+      case 'list-add':
+        return <ListAdd key={route.id} id={route.id} />;
       case 'sessions':
         return <Sessions />;
       case 'choose-book':
