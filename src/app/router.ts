@@ -1,7 +1,20 @@
 // تنقل بسيط عبر hash (#/book/12) حتى يعمل زر الرجوع ويفتح الموقع من ملف محلي.
 import { useEffect, useRef, useState } from 'react';
+import { parseCount } from '../lib/arabic';
+import { NOTE_KINDS } from '../lib/notes';
+import type { NewNote } from '../screens/NoteForm';
 
 export type Route =
+  | { name: 'home' }
+  | { name: 'more' }
+  | { name: 'backup' }
+  | { name: 'notes' }
+  | { name: 'poetry' }
+  | { name: 'prose' }
+  | { name: 'note'; id: number }
+  | { name: 'note-edit'; id: number }
+  | { name: 'note-share'; id: number }
+  | { name: 'note-new'; start: NewNote }
   | { name: 'books' }
   | { name: 'book'; id: number }
   | { name: 'new'; shelfId?: number }
@@ -23,7 +36,7 @@ export type Route =
   | { name: 'session-new'; id: number };
 
 export function parseHash(hash: string): Route {
-  const [page, arg] = hash.replace(/^#\/?/, '').split('/');
+  const [page, arg, ...rest] = hash.replace(/^#\/?/, '').split('/');
   const id = Number(arg);
   switch (page) {
     case 'book':
@@ -32,6 +45,9 @@ export function parseHash(hash: string): Route {
     case 'unit':
     case 'session':
     case 'session-new':
+    case 'note':
+    case 'note-edit':
+    case 'note-share':
       if (Number.isInteger(id)) return { name: page, id };
       break;
     case 'new':
@@ -46,10 +62,20 @@ export function parseHash(hash: string): Route {
     case 'sessions':
     case 'timer':
     case 'finish':
+    case 'books':
+    case 'more':
+    case 'backup':
+    case 'notes':
+    case 'poetry':
+    case 'prose':
       return { name: page };
   }
+  if (page === 'note-new') {
+    const [bookId, volume, page] = rest.map((v) => parseCount(v) || undefined);
+    return { name: 'note-new', start: { kind: NOTE_KINDS.find((k) => k.value === arg)?.value ?? 'benefit', bookId, volume, page } };
+  }
   if (page === 'choose-book') return { name: 'choose-book', manual: arg === 'manual' };
-  return { name: 'books' };
+  return { name: 'home' };
 }
 
 /** يسأل قبل مغادرة شاشة فيها تغييرات غير محفوظة. يعيد true للسماح بالمغادرة. */

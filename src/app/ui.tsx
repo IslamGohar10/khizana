@@ -99,7 +99,7 @@ export function Header({ title, back, children }: { title: string; back?: boolea
 }
 
 /** غلاف الكتاب. في القائمة (thumb) لا تُحمَّل الصورة إلا عند ظهورها على الشاشة. */
-export function Cover({ imageId, thumb = false, className = '' }: { imageId?: string; thumb?: boolean; className?: string }) {
+export function Cover({ imageId, thumb = false, className = '', alt = '' }: { imageId?: string; thumb?: boolean; className?: string; alt?: string }) {
   const lib = useLibrary();
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(!thumb);
@@ -136,7 +136,7 @@ export function Cover({ imageId, thumb = false, className = '' }: { imageId?: st
 
   return (
     <div ref={ref} className={`cover ${className}`}>
-      {url ? <img src={url} alt="" /> : <Icon name="book" />}
+      {url ? <img src={url} alt={alt} /> : <Icon name="book" />}
     </div>
   );
 }

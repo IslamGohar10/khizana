@@ -63,6 +63,15 @@ export function bookPlace(s: { bookcases: NamedItem[]; shelves: Shelf[] }, b: { 
   return unit && [unitLabel(unit.name), shelf && shelfLabel(shelf.name)].filter(Boolean).join('، ');
 }
 
+const DAY = 86_400_000;
+/** عدد الأيام منذ آخر نسخة احتياطية (أو أول كتاب) إن حان التذكير، وإلا undefined. */
+export function backupReminder(books: Pick<Book, 'createdAt'>[], lastBackup?: number, dismissedAt = 0, now = Date.now()): number | undefined {
+  if (!books.length || now - dismissedAt < 7 * DAY) return undefined;
+  const since = lastBackup ?? books.reduce((min, b) => Math.min(min, b.createdAt), now);
+  const days = Math.floor((now - since) / DAY);
+  return days > 30 ? days : undefined;
+}
+
 export interface Stats {
   books: number;
   volumes: number;

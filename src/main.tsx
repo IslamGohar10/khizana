@@ -3,6 +3,7 @@ import '@fontsource/cairo/arabic-600.css';
 import '@fontsource/cairo/arabic-700.css';
 import '@fontsource/cairo/latin-400.css';
 import '@fontsource/cairo/latin-700.css';
+import '@fontsource/amiri/arabic-400.css';
 import '@fontsource/amiri/arabic-700.css';
 import './styles.css';
 import { App as NativeApp } from '@capacitor/app';

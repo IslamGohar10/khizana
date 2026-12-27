@@ -31,7 +31,7 @@ export function Stats() {
 
   return (
     <>
-      <Header title="الإحصائيات" />
+      <Header title="الإحصاءات" back />
       {s.books === 0 ? (
         <div className="empty">
           <p>لا توجد كتب بعد</p>

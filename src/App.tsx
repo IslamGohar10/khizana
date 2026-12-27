@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { useRoute, type Route } from './app/router';
 import { Icon, Toaster } from './app/ui';
+import { Backup } from './screens/Backup';
 import { BookDetails } from './screens/BookDetails';
 import { BookForm } from './screens/BookForm';
 import { BooksScreen, type BrowseState } from './screens/BooksScreen';
+import { Home, More } from './screens/Home';
+import { NoteForm } from './screens/NoteForm';
+import { NoteDetails, Notes, ShareNote } from './screens/Notes';
 import { ChooseBook, EditSession, FinishSession, NewSession, ReadingDone, ReadingNow, Sessions, TimerScreen } from './screens/Reading';
 import { Sections } from './screens/Sections';
 import { Settings } from './screens/Settings';
@@ -12,23 +16,19 @@ import { Stats } from './screens/Stats';
 import { EditUnit, NewUnit } from './screens/UnitForm';
 
 const TABS = [
+  { id: 'home', href: '#/', icon: 'home', label: 'الرئيسية' },
   { id: 'books', href: '#/books', icon: 'book', label: 'مكتبتي' },
   { id: 'reading', href: '#/reading', icon: 'read', label: 'قراءاتي' },
-  { id: 'stats', href: '#/stats', icon: 'chart', label: 'الإحصائيات' },
-  { id: 'settings', href: '#/settings', icon: 'settings', label: 'الإعدادات' },
+  { id: 'notes', href: '#/notes', icon: 'bookmark', label: 'فوائدي' },
+  { id: 'more', href: '#/more', icon: 'more', label: 'المزيد' },
 ] as const;
-/** تبويب كل شاشة. غير المذكور يتبع «مكتبتي». */
-const TAB_OF: Partial<Record<Route['name'], (typeof TABS)[number]['id']>> = {
-  reading: 'reading',
-  'reading-done': 'reading',
-  sessions: 'reading',
-  'choose-book': 'reading',
-  timer: 'reading',
-  finish: 'reading',
-  session: 'reading',
-  'session-new': 'reading',
-  stats: 'stats',
-  settings: 'settings',
+type Tab = (typeof TABS)[number]['id'];
+/** شاشات كل تبويب. غير المذكور يتبع «مكتبتي». */
+const SCREENS: Partial<Record<Tab, Route['name'][]>> = {
+  home: ['home'],
+  reading: ['reading', 'reading-done', 'sessions', 'choose-book', 'timer', 'finish', 'session', 'session-new'],
+  notes: ['notes', 'poetry', 'prose', 'note', 'note-new', 'note-edit', 'note-share'],
+  more: ['more', 'stats', 'backup', 'settings'],
 };
 
 export function App() {
@@ -38,6 +38,25 @@ export function App() {
 
   const screen = (() => {
     switch (route.name) {
+      case 'home':
+        return <Home />;
+      case 'more':
+        return <More />;
+      case 'backup':
+        return <Backup />;
+      case 'notes':
+        return <Notes key="benefit" kind="benefit" />;
+      case 'poetry':
+      case 'prose':
+        return <Notes key={route.name} kind={route.name} />;
+      case 'note':
+        return <NoteDetails key={route.id} id={route.id} />;
+      case 'note-share':
+        return <ShareNote key={route.id} id={route.id} />;
+      case 'note-edit':
+        return <NoteForm key={`edit-${route.id}`} id={route.id} />;
+      case 'note-new':
+        return <NoteForm key="new" start={route.start} />;
       case 'books':
         return <BooksScreen browse={browse} setBrowse={setBrowse} />;
       case 'book':
@@ -78,7 +97,7 @@ export function App() {
         return <NewSession key={route.id} bookId={route.id} />;
     }
   })();
-  const tab = TAB_OF[route.name] ?? 'books';
+  const tab = (Object.keys(SCREENS) as Tab[]).find((t) => SCREENS[t]!.includes(route.name)) ?? 'books';
 
   return (
     <>

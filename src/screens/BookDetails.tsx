@@ -3,6 +3,7 @@ import { Cover, dayLabel, formatDate, guarded, Header, Icon, ProgressLine } from
 import { ar, countOf } from '../lib/arabic';
 import { bookPlace } from '../lib/library';
 import { STATUSES } from '../lib/models';
+import { BookNotes } from './Notes';
 import { SessionRow, startReading } from './Reading';
 
 export function BookDetails({ id }: { id: number }) {
@@ -34,7 +35,8 @@ export function BookDetails({ id }: { id: number }) {
 
   const remove = async () => {
     const lost = sessions.length ? `\nستُحذف معه جلسات القراءة (${countOf(sessions.length, 'session')}).` : '';
-    if (!confirm(`حذف «${book.title}»؟${lost}\nلا يمكن التراجع عن الحذف.`)) return;
+    const kept = state.notes.some((n) => n.bookId === id) ? '\nتبقى فوائده ومعها اسم الكتاب والمؤلف.' : '';
+    if (!confirm(`حذف «${book.title}»؟${lost}${kept}\nلا يمكن التراجع عن الحذف.`)) return;
     const deleted = await guarded(async () => {
       await lib.deleteBook(book.id);
       return true;
@@ -96,6 +98,7 @@ export function BookDetails({ id }: { id: number }) {
           </div>
         )}
 
+        <BookNotes book={book} />
         {sessions.length > 0 && (
           <section className="day">
             <h2>آخر الجلسات</h2>

@@ -1,6 +1,6 @@
 import { useLibrary, useLibraryState } from '../app/context';
 import { guarded, Header, Icon, LibraryTabs } from '../app/ui';
-import { ar } from '../lib/arabic';
+import { countOf } from '../lib/arabic';
 import { usageCount } from '../lib/library';
 import type { NamedItem } from '../lib/models';
 
@@ -35,7 +35,7 @@ export function Sections() {
             <li key={item.id}>
               <div className="item-text">
                 <strong>{item.name}</strong>
-                <span className="muted">{ar(usageCount(state.books, 'sections', item.id))} كتاب</span>
+                <span className="muted">{countOf(usageCount(state.books, 'sections', item.id), 'book')}</span>
               </div>
               <button className="icon-btn" onClick={() => rename(item)} aria-label={`إعادة تسمية ${item.name}`} title="إعادة تسمية">
                 <Icon name="edit" />

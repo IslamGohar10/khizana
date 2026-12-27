@@ -2,9 +2,11 @@ import 'fake-indexeddb/auto';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { openDB } from 'idb';
 import { afterEach, describe, expect, it } from 'vitest';
+import { wrapText } from '../app/shareImage';
 import { countOf } from './arabic';
 import { createBackup, restoreBackup } from './backup';
 import { buildXlsx } from './excel';
+import { backupReminder } from './library';
 import { UserFacingError, type Session } from './models';
 import { noteSource, queryNotes, topicsOf } from './notes';
 import { nextStart, pagesRead, progressOf, sessionErrors } from './reading';
@@ -225,12 +227,30 @@ it('ورقة الفوائد في Excel', async () => {
   expect(xml).toContain('رياض الصالحين');
   expect(xml.match(/س+/)![0]).toHaveLength(32_767);
   expect(strFromU8(files['xl/workbook.xml'])).toContain('الفوائد والمختارات');
-  const { writeFileSync } = await import('node:fs');
-  if (process.env.XLSX_OUT) writeFileSync(process.env.XLSX_OUT, buildXlsx(lib.getState()));
 });
 
 it('العدد والمعدود', () => {
   expect([0, 1, 2, 3, 10, 11, 99, 100, 101, 103].map((n) => countOf(n, 'book'))).toEqual([
     '٠ كتاب', 'كتاب واحد', 'كتابان', '٣ كتب', '١٠ كتب', '١١ كتابًا', '٩٩ كتابًا', '١٠٠ كتاب', '١٠١ كتاب', '١٠٣ كتب',
   ]);
+});
+
+it('تذكير النسخ الاحتياطي', () => {
+  const day = 86_400_000;
+  const now = 1000 * day;
+  const books = [{ createdAt: now - 5 * day }, { createdAt: now - 40 * day }];
+  expect(backupReminder([], undefined, 0, now)).toBeUndefined();
+  expect(backupReminder(books, undefined, 0, now)).toBe(40);
+  expect(backupReminder(books, now - 30 * day, 0, now)).toBeUndefined();
+  expect(backupReminder(books, now - 31 * day, 0, now)).toBe(31);
+  expect(backupReminder(books, now - 31 * day, now - 6 * day, now)).toBeUndefined();
+  expect(backupReminder(books, now - 31 * day, now - 7 * day, now)).toBe(31);
+});
+
+it('تقسيم نص صورة المشاركة على أسطر', () => {
+  const wrap = (t: string) => wrapText(t, 10, (s) => s.length);
+  expect(wrap('واحد اثنان ثلاثة')).toEqual(['واحد اثنان', 'ثلاثة']);
+  expect(wrap('سطر\n\nآخر')).toEqual(['سطر', '', 'آخر']);
+  expect(wrap('كلمةطويلةجدابلامسافات').every((l) => l.length <= 10)).toBe(true);
+  expect(wrap('كلمةطويلةجدابلامسافات').join('')).toBe('كلمةطويلةجدابلامسافات');
 });

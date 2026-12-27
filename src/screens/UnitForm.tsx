@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLibrary, useLibraryState } from '../app/context';
 import { guarded, Header, Icon, toast } from '../app/ui';
-import { ar, normalizeArabic, parseCount } from '../lib/arabic';
+import { ar, countOf, normalizeArabic, parseCount } from '../lib/arabic';
 import { shelfLabel, unitLabel, usageCount } from '../lib/library';
 import type { NamedItem, Shelf } from '../lib/models';
 
@@ -123,7 +123,7 @@ export function EditUnit({ id }: { id: number }) {
             <li key={s.id}>
               <div className="item-text">
                 <strong>{shelfLabel(s.name)}</strong>
-                <span className="muted">{uses ? `${ar(uses)} كتاب` : 'فارغ'}</span>
+                <span className="muted">{uses ? countOf(uses, 'book') : 'فارغ'}</span>
               </div>
               <button className="icon-btn" onClick={() => renameShelf(s)} aria-label={`إعادة تسمية ${shelfLabel(s.name)}`} title="إعادة تسمية">
                 <Icon name="edit" />

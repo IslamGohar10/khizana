@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLibraryState } from '../app/context';
 import { BookList, Header, Icon, LibraryTabs } from '../app/ui';
-import { ar } from '../lib/arabic';
+import { ar, countOf } from '../lib/arabic';
 import { queryBooks, shelfLabel, unitLabel } from '../lib/library';
 
 /** خريطة الوحدات ورفوفها. */
@@ -70,7 +70,7 @@ export function ShelfScreen({ id }: { id: number }) {
   return (
     <>
       <Header title={`${unitLabel(unit.name)}، ${shelfLabel(shelf.name)}`} back />
-      <p className="count">{books.length ? `${ar(books.length)} كتاب على هذا الرف` : 'لا توجد كتب على هذا الرف'}</p>
+      <p className="count">{books.length ? `${countOf(books.length, 'book')} على هذا الرف` : 'لا توجد كتب على هذا الرف'}</p>
       <BookList books={books} />
       <a className="fab" href={`#/new/${id}`}>
         <Icon name="add" /> إضافة كتاب هنا
