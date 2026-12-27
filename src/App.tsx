@@ -4,9 +4,11 @@ import { Icon, Toaster } from './app/ui';
 import { BookDetails } from './screens/BookDetails';
 import { BookForm } from './screens/BookForm';
 import { BooksScreen, type BrowseState } from './screens/BooksScreen';
-import { ManageList } from './screens/ManageList';
+import { Sections } from './screens/Sections';
 import { Settings } from './screens/Settings';
+import { Shelves, ShelfScreen } from './screens/Shelves';
 import { Stats } from './screens/Stats';
+import { EditUnit, NewUnit } from './screens/UnitForm';
 
 export function App() {
   const route = useRoute();
@@ -20,18 +22,26 @@ export function App() {
       case 'book':
         return <BookDetails key={route.id} id={route.id} />;
       case 'new':
-        return <BookForm key="new" />;
+        return <BookForm key="new" shelfId={route.shelfId} />;
       case 'edit':
         return <BookForm key={`edit-${route.id}`} id={route.id} />;
       case 'stats':
         return <Stats />;
       case 'settings':
         return <Settings />;
-      case 'list':
-        return <ManageList key={route.kind} kind={route.kind} />;
+      case 'sections':
+        return <Sections />;
+      case 'shelves':
+        return <Shelves />;
+      case 'shelf':
+        return <ShelfScreen key={route.id} id={route.id} />;
+      case 'unit':
+        return <EditUnit key={route.id} id={route.id} />;
+      case 'unit-new':
+        return <NewUnit />;
     }
   })();
-  const tab = route.name === 'settings' || route.name === 'list' ? 'settings' : route.name === 'stats' ? 'stats' : 'books';
+  const tab = route.name === 'settings' || route.name === 'stats' ? route.name : 'books';
 
   return (
     <>
@@ -39,7 +49,7 @@ export function App() {
       <nav className="tabbar" aria-label="التنقل">
         <a href="#/" className={tab === 'books' ? 'active' : ''} aria-current={tab === 'books' ? 'page' : undefined}>
           <Icon name="book" />
-          الكتب
+          مكتبتي
         </a>
         <a href="#/stats" className={tab === 'stats' ? 'active' : ''} aria-current={tab === 'stats' ? 'page' : undefined}>
           <Icon name="chart" />

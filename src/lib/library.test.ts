@@ -19,8 +19,8 @@ describe('Library', () => {
 
   async function setup() {
     lib = await Library.open(`test-${++dbCount}`);
-    const fiqh = await lib.addItem('sections', 'الفقه');
-    const hadith = await lib.addItem('sections', 'الحديث');
+    const fiqh = await lib.addSection('الفقه');
+    const hadith = await lib.addSection('الحديث');
     const add = (title: string, author: string, extra: Partial<BookInput> = {}) =>
       lib.saveBook({ title, author, sectionId: fiqh, status: 0, ...extra });
     const search = (q: string, filter = {}, sort: 'title' | 'newest' | 'author' = 'title') =>
@@ -59,8 +59,8 @@ describe('Library', () => {
 
   it('الأسماء المتقاربة ممنوعة، وحذف العنصر المستخدم ممنوع', async () => {
     const { add, fiqh, hadith } = await setup();
-    await expect(lib.addItem('sections', 'الفقة')).rejects.toBeInstanceOf(UserFacingError);
-    await expect(lib.addItem('sections', '  ')).rejects.toBeInstanceOf(UserFacingError);
+    await expect(lib.addSection('الفقة')).rejects.toBeInstanceOf(UserFacingError);
+    await expect(lib.addSection('  ')).rejects.toBeInstanceOf(UserFacingError);
     await lib.renameItem('sections', fiqh, 'الفِقه'); // نفس العنصر مسموح
     await add('المغني', 'ابن قدامة');
     await expect(lib.deleteItem('sections', fiqh)).rejects.toBeInstanceOf(UserFacingError);

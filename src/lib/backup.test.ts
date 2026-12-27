@@ -18,9 +18,9 @@ async function newLib() {
 
 async function sampleLib() {
   const lib = await newLib();
-  const fiqh = await lib.addItem('sections', 'الفقه');
-  const case1 = await lib.addItem('bookcases', 'المكتبة 1');
-  const shelf = await lib.addItem('shelves', 'الرف 2');
+  const fiqh = await lib.addSection('الفقه');
+  const case1 = await lib.addUnit('المكتبة 1');
+  const shelf = await lib.addShelf(case1, 'الرف 2');
   await lib.saveBook(
     { title: 'المغني', author: 'ابن قدامة', sectionId: fiqh, bookcaseId: case1, shelfId: shelf, volumes: 15, status: 2, description: 'سطر 1\nسطر <2> & "3"' },
     { kind: 'new', full: new Blob(['FULL-IMAGE']), thumb: new Blob(['THUMB']) },
@@ -53,7 +53,7 @@ describe('backup / restore', () => {
   it('الدمج: يتخطى المكرر ويطابق القوائم بالاسم، والاستعادة مرتين آمنة', async () => {
     const zip = await createBackup(await sampleLib());
     const target = await newLib();
-    const fiqh = await target.addItem('sections', 'الفقة'); // نفس القسم بإملاء مختلف
+    const fiqh = await target.addSection('الفقة'); // نفس القسم بإملاء مختلف
     await target.saveBook({ title: 'احياء علوم الدين', author: 'الغزالى', sectionId: fiqh, status: 1 });
 
     expect(await restoreBackup(target, zip)).toEqual({ added: 1, duplicates: 1, invalid: 0, listsCreated: 2 });
@@ -77,7 +77,7 @@ describe('backup / restore', () => {
 
     // استعادة توقفت بعد الطبعة الأولى: الإعادة تضيف الباقي فقط
     const partial = await newLib();
-    const sec = await partial.addItem('sections', 'الفقه');
+    const sec = await partial.addSection('الفقه');
     await partial.saveBook({ title: 'المغني', author: 'ابن قدامة', sectionId: sec, status: 0 });
     expect(await restoreBackup(partial, zip)).toMatchObject({ added: 2, duplicates: 1 });
     expect(partial.getState().books).toHaveLength(3);
@@ -130,7 +130,7 @@ describe('excel & stats', () => {
     ]);
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
     expect(sheet).toContain('rightToLeft="1"');
-    expect(sheet).toContain('<autoFilter ref="A1:L3"/>');
+    expect(sheet).toContain('<autoFilter ref="A1:M3"/>');
     expect(sheet).toContain('<c r="G3"><v>15</v></c>'); // عدد المجلدات رقم؛ المغني بعد إحياء في الترتيب
     expect(sheet).toContain('سطر &lt;2&gt; &amp; &quot;3&quot;');
     expect(sheet).toContain('2020/01/02');
@@ -142,11 +142,11 @@ describe('excel & stats', () => {
       books: 2,
       volumes: 16,
       withCover: 1,
-      byStatus: [1, 0, 1],
+      byStatus: [1, 0, 1, 0],
       bySection: [{ name: 'الفقه', count: 2 }],
       byBookcase: [
         { name: 'المكتبة 1', count: 1 },
-        { name: 'بلا مكتبة', count: 1 },
+        { name: 'بلا وحدة', count: 1 },
       ],
     });
   });

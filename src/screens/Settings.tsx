@@ -3,9 +3,9 @@ import { useLibrary, useLibraryState } from '../app/context';
 import { dateStamp, loadLastBackup, saveFile, saveLastBackup } from '../app/files';
 import { applyTheme, loadTheme, type ThemeMode } from '../app/theme';
 import { formatDate, guarded, Header, Icon } from '../app/ui';
+import { ar } from '../lib/arabic';
 import { createBackup, restoreBackup } from '../lib/backup';
 import { buildXlsx } from '../lib/excel';
-import { LIST_INFO, LIST_KINDS } from '../lib/models';
 
 const THEMES: { value: ThemeMode; label: string }[] = [
   { value: 'light', label: 'فاتح' },
@@ -51,10 +51,10 @@ export function Settings() {
       const s = await restoreBackup(lib, file);
       setResult(
         [
-          `أُضيف ${s.added} كتاب.`,
-          s.duplicates && `تُخطّي ${s.duplicates} كتاب موجود مسبقاً.`,
-          s.invalid && `تُخطّي ${s.invalid} كتاب بيانات ناقصة.`,
-          s.listsCreated && `أُضيف ${s.listsCreated} عنصر إلى القوائم.`,
+          `أُضيف ${ar(s.added)} كتاب.`,
+          s.duplicates && `تُخطّي ${ar(s.duplicates)} كتاب موجود مسبقاً.`,
+          s.invalid && `تُخطّي ${ar(s.invalid)} كتاب بيانات ناقصة.`,
+          s.listsCreated && `أُضيف ${ar(s.listsCreated)} عنصر إلى القوائم.`,
         ]
           .filter(Boolean)
           .join(' '),
@@ -73,14 +73,20 @@ export function Settings() {
       <div className="settings">
         <h2>القوائم</h2>
         <ul className="card link-list">
-          {LIST_KINDS.map((k) => (
-            <li key={k}>
-              <a href={`#/list/${k}`}>
-                <span>{LIST_INFO[k].plural}</span>
-                <span className="muted">{state[k].length} عنصر</span>
-              </a>
-            </li>
-          ))}
+          <li>
+            <a href="#/sections">
+              <span>التصنيفات</span>
+              <span className="muted">{ar(state.sections.length)} قسم</span>
+            </a>
+          </li>
+          <li>
+            <a href="#/shelves">
+              <span>الوحدات والأرفف</span>
+              <span className="muted">
+                {ar(state.bookcases.length)} وحدة، {ar(state.shelves.length)} رف
+              </span>
+            </a>
+          </li>
         </ul>
 
         <h2>المظهر</h2>
@@ -139,8 +145,8 @@ export function Settings() {
         <h2>البيانات</h2>
         <div className="card notice">
           <p>
-            المكتبة محفوظة في هذا المتصفح على هذا الجهاز فقط ({state.books.length} كتاب). حذف بيانات المتصفح أو
-            سجل التصفح يحذف المكتبة.
+            المكتبة محفوظة على هذا الجهاز فقط ({ar(state.books.length)} كتاب). حذف بيانات التطبيق أو
+            المتصفح يحذف المكتبة.
           </p>
           {persisted === false && <p className="muted">لم يسمح المتصفح بعد بالتخزين الدائم، وقد يحذف البيانات عند امتلاء المساحة.</p>}
         </div>

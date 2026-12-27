@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { statusLabel, UserFacingError, type NamedItem, type Status } from '../lib/models';
-import { useLibrary } from './context';
+import { ar } from '../lib/arabic';
+import { bookPlace } from '../lib/library';
+import { statusLabel, UserFacingError, type Book, type NamedItem, type Status } from '../lib/models';
+import { useLibrary, useLibraryState } from './context';
 
 // ---------- أيقونات (Material Icons، رخصة Apache 2.0) ----------
 
 const PATHS = {
+  shelf: 'M3 3h2v1h14V3h2v18h-2v-1H5v1H3V3zm2 3v5h14V6H5zm0 7v5h14v-5H5z',
   book: 'M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z',
   settings:
     'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z',
@@ -133,6 +136,47 @@ export function StatusChip({ status }: { status: Status }) {
   return <span className={`chip status-${status}`}>{statusLabel(status)}</span>;
 }
 
+/** التنقل داخل «مكتبتي». */
+export function LibraryTabs({ active }: { active: 'books' | 'sections' | 'shelves' }) {
+  const tabs = [
+    ['books', '#/', 'الكتب'],
+    ['sections', '#/sections', 'التصنيفات'],
+    ['shelves', '#/shelves', 'الأرفف'],
+  ];
+  return (
+    <nav className="tabs" aria-label="أقسام المكتبة">
+      {tabs.map(([id, href, label]) => (
+        <a key={id} href={href} aria-current={id === active ? 'page' : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export function BookList({ books }: { books: Book[] }) {
+  const state = useLibraryState();
+  return (
+    <ul className="book-list">
+      {books.map((b) => (
+        <li key={b.id}>
+          <a href={`#/book/${b.id}`} className="book-row">
+            <Cover imageId={b.imageId} thumb className="small" />
+            <div className="book-text">
+              <strong>{b.title}</strong>
+              <span>{b.author}</span>
+              <div className="book-meta">
+                <StatusChip status={b.status} />
+                <span>{bookPlace(state, b)}</span>
+              </div>
+            </div>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ItemSelect(props: {
   label: string;
   items: NamedItem[];
@@ -176,5 +220,5 @@ export function ItemSelect(props: {
 
 export const formatDate = (ms: number) => {
   const d = new Date(ms);
-  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+  return ar(`${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`);
 };

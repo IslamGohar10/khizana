@@ -1,35 +1,37 @@
 // تنقل بسيط عبر hash (#/book/12) حتى يعمل زر الرجوع ويفتح الموقع من ملف محلي.
 import { useEffect, useState } from 'react';
-import { LIST_KINDS, type ListKind } from '../lib/models';
 
 export type Route =
   | { name: 'books' }
   | { name: 'book'; id: number }
-  | { name: 'new' }
+  | { name: 'new'; shelfId?: number }
   | { name: 'edit'; id: number }
   | { name: 'settings' }
   | { name: 'stats' }
-  | { name: 'list'; kind: ListKind };
+  | { name: 'sections' }
+  | { name: 'shelves' }
+  | { name: 'shelf'; id: number }
+  | { name: 'unit'; id: number }
+  | { name: 'unit-new' };
 
 export function parseHash(hash: string): Route {
   const [page, arg] = hash.replace(/^#\/?/, '').split('/');
   const id = Number(arg);
   switch (page) {
     case 'book':
-      if (Number.isInteger(id)) return { name: 'book', id };
-      break;
     case 'edit':
-      if (Number.isInteger(id)) return { name: 'edit', id };
+    case 'shelf':
+    case 'unit':
+      if (Number.isInteger(id)) return { name: page, id };
       break;
     case 'new':
-      return { name: 'new' };
+      return { name: 'new', shelfId: arg ? id : undefined };
     case 'settings':
-      return { name: 'settings' };
     case 'stats':
-      return { name: 'stats' };
-    case 'list':
-      if ((LIST_KINDS as string[]).includes(arg)) return { name: 'list', kind: arg as ListKind };
-      break;
+    case 'sections':
+    case 'shelves':
+    case 'unit-new':
+      return { name: page };
   }
   return { name: 'books' };
 }

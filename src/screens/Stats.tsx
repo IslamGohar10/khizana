@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useLibraryState } from '../app/context';
 import { Header } from '../app/ui';
-import { computeStats } from '../lib/library';
+import { ar } from '../lib/arabic';
+import { computeStats, unitLabel } from '../lib/library';
 import { STATUSES } from '../lib/models';
 
 function Bars({ rows, total }: { rows: { name: string; count: number; className?: string }[]; total: number }) {
@@ -12,7 +13,7 @@ function Bars({ rows, total }: { rows: { name: string; count: number; className?
           <div className="bar-label">
             <span>{r.name}</span>
             <span className="muted">
-              {r.count} · {total ? Math.round((r.count / total) * 100) : 0}%
+              {ar(r.count)} ({ar(total ? Math.round((r.count / total) * 100) : 0)}٪)
             </span>
           </div>
           <div className="bar-track">
@@ -39,15 +40,15 @@ export function Stats() {
         <div className="settings">
           <div className="tiles">
             <div className="tile">
-              <strong>{s.books}</strong>
+              <strong>{ar(s.books)}</strong>
               <span>كتاب</span>
             </div>
             <div className="tile">
-              <strong>{s.volumes}</strong>
+              <strong>{ar(s.volumes)}</strong>
               <span>مجلد</span>
             </div>
             <div className="tile">
-              <strong>{s.withCover}</strong>
+              <strong>{ar(s.withCover)}</strong>
               <span>بصورة غلاف</span>
             </div>
           </div>
@@ -65,9 +66,9 @@ export function Stats() {
             <Bars total={s.books} rows={s.bySection} />
           </div>
 
-          <h2>حسب المكتبة</h2>
+          <h2>حسب الوحدة</h2>
           <div className="card">
-            <Bars total={s.books} rows={s.byBookcase} />
+            <Bars total={s.books} rows={s.byBookcase.map((r) => ({ ...r, name: unitLabel(r.name) }))} />
           </div>
         </div>
       )}

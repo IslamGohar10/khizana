@@ -3,16 +3,21 @@ import { useLibrary, useLibraryState } from '../app/context';
 import { resizeImage } from '../app/images';
 import { setLeaveGuard } from '../app/router';
 import { Cover, guarded, Header, Icon, ItemSelect } from '../app/ui';
-import { LIST_INFO, STATUSES, type ListKind, type Status } from '../lib/models';
+import { ar, parseCount } from '../lib/arabic';
+import { shelfLabel, unitLabel } from '../lib/library';
+import { STATUSES, type Status } from '../lib/models';
+import { DEFAULT_SHELVES, nextName, readShelfCount } from './UnitForm';
 import type { ImageChange } from '../lib/store';
 
 const optional = (s: string) => s.trim() || undefined;
 
-/** إضافة كتاب جديد، أو تعديل الكتاب [id]. */
-export function BookForm({ id }: { id?: number }) {
+/** إضافة كتاب جديد (على الرف [shelfId] إن وُجد)، أو تعديل الكتاب [id]. */
+export function BookForm({ id, shelfId }: { id?: number; shelfId?: number }) {
   const lib = useLibrary();
   const state = useLibraryState();
   const old = id === undefined ? undefined : state.books.find((b) => b.id === id);
+
+  const shelf = state.shelves.find((s) => s.id === shelfId);
 
   const [form, setForm] = useState(() => ({
     title: old?.title ?? '',
@@ -20,16 +25,17 @@ export function BookForm({ id }: { id?: number }) {
     editor: old?.editor ?? '',
     publisher: old?.publisher ?? '',
     edition: old?.edition ?? '',
-    volumes: old?.volumes?.toString() ?? '',
+    volumes: ar(old?.volumes ?? ''),
+    pages: ar(old?.pages ?? ''),
     description: old?.description ?? '',
     status: old?.status ?? (0 as Status),
     sectionId: old?.sectionId,
-    bookcaseId: old?.bookcaseId,
-    shelfId: old?.shelfId,
+    bookcaseId: old?.bookcaseId ?? shelf?.bookcaseId,
+    shelfId: old?.shelfId ?? shelf?.id,
   }));
   const [image, setImage] = useState<ImageChange>({ kind: 'keep' });
   const [preview, setPreview] = useState<string>();
-  const [errors, setErrors] = useState<Partial<Record<'title' | 'author' | 'sectionId' | 'volumes', string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<'title' | 'author' | 'sectionId' | 'volumes' | 'pages', string>>>({});
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -38,7 +44,7 @@ export function BookForm({ id }: { id?: number }) {
     setErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
     setDirty(true);
   };
-  const text = (key: 'title' | 'author' | 'editor' | 'publisher' | 'edition' | 'volumes' | 'description') => ({
+  const text = (key: 'title' | 'author' | 'editor' | 'publisher' | 'edition' | 'volumes' | 'pages' | 'description') => ({
     value: form[key],
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update(key, e.target.value),
   });
@@ -90,11 +96,24 @@ export function BookForm({ id }: { id?: number }) {
     setDirty(true);
   };
 
-  const addItem = async (kind: ListKind, field: 'sectionId' | 'bookcaseId' | 'shelfId') => {
-    const name = prompt(`إضافة ${LIST_INFO[kind].singular}`);
+  const setUnit = (bookcaseId?: number) => {
+    update('bookcaseId', bookcaseId);
+    update('shelfId', undefined);
+  };
+  const addUnit = async () => {
+    const name = prompt('إضافة وحدة', nextName('وحدة', state.bookcases));
     if (!name?.trim()) return;
-    const newId = await guarded(() => lib.addItem(kind, name));
-    if (newId !== undefined) update(field, newId);
+    const count = prompt('عدد الأرفف', DEFAULT_SHELVES);
+    const n = count === null ? undefined : readShelfCount(count);
+    if (n === undefined) return;
+    const newId = await guarded(() => lib.addUnit(name, n));
+    if (newId !== undefined) setUnit(newId);
+  };
+  const addItem = async (label: string, add: (name: string) => Promise<number>, select: (id: number) => void, suggested = '') => {
+    const name = prompt(`إضافة ${label}`, suggested);
+    if (!name?.trim()) return;
+    const newId = await guarded(() => add(name));
+    if (newId !== undefined) select(newId);
   };
 
   const save = async () => {
@@ -102,11 +121,10 @@ export function BookForm({ id }: { id?: number }) {
     if (!form.title.trim()) e.title = 'هذا الحقل مطلوب';
     if (!form.author.trim()) e.author = 'هذا الحقل مطلوب';
     if (form.sectionId === undefined) e.sectionId = 'اختر القسم';
-    let volumes: number | undefined;
-    if (form.volumes.trim()) {
-      volumes = Number(form.volumes.trim());
-      if (!Number.isInteger(volumes) || volumes < 1) e.volumes = 'رقم غير صحيح';
-    }
+    const volumes = parseCount(form.volumes);
+    const pages = parseCount(form.pages);
+    if (Number.isNaN(volumes)) e.volumes = 'رقم غير صحيح';
+    if (Number.isNaN(pages)) e.pages = 'رقم غير صحيح';
     setErrors(e);
     if (Object.keys(e).length) return;
     if (lib.isDuplicate(form.title, form.author, id) && !confirm('يوجد كتاب بنفس العنوان والمؤلف.\nهل تريد الحفظ على أي حال؟')) {
@@ -125,6 +143,7 @@ export function BookForm({ id }: { id?: number }) {
           publisher: optional(form.publisher),
           edition: optional(form.edition),
           volumes,
+          pages,
           status: form.status,
           bookcaseId: form.bookcaseId,
           shelfId: form.shelfId,
@@ -201,7 +220,7 @@ export function BookForm({ id }: { id?: number }) {
           value={form.sectionId}
           onChange={(v) => update('sectionId', v)}
           error={errors.sectionId}
-          onAdd={() => addItem('sections', 'sectionId')}
+          onAdd={() => addItem('قسم', (n) => lib.addSection(n), (v) => update('sectionId', v))}
         />
         <label className="field">
           <span>المحقق</span>
@@ -222,7 +241,13 @@ export function BookForm({ id }: { id?: number }) {
             {errors.volumes && <small className="error">{errors.volumes}</small>}
           </label>
         </div>
-        <label className="field">
+        <div className="two-cols">
+          <label className="field">
+            <span>عدد الصفحات</span>
+            <input {...text('pages')} inputMode="numeric" aria-invalid={!!errors.pages} />
+            {errors.pages && <small className="error">{errors.pages}</small>}
+          </label>
+          <label className="field">
           <span>حالة الكتاب</span>
           <select value={form.status} onChange={(e) => update('status', Number(e.target.value) as Status)}>
             {STATUSES.map((s) => (
@@ -231,22 +256,23 @@ export function BookForm({ id }: { id?: number }) {
               </option>
             ))}
           </select>
-        </label>
+          </label>
+        </div>
         <ItemSelect
-          label="رقم المكتبة"
+          label="الوحدة"
           noneLabel="—"
-          items={state.bookcases}
+          items={state.bookcases.map((u) => ({ ...u, name: unitLabel(u.name) }))}
           value={form.bookcaseId}
-          onChange={(v) => update('bookcaseId', v)}
-          onAdd={() => addItem('bookcases', 'bookcaseId')}
+          onChange={setUnit}
+          onAdd={addUnit}
         />
         <ItemSelect
-          label="رقم الرف"
-          noneLabel="—"
-          items={state.shelves}
+          label="الرف"
+          noneLabel={form.bookcaseId === undefined ? 'اختر الوحدة أولًا' : '—'}
+          items={state.shelves.filter((s) => s.bookcaseId === form.bookcaseId).map((s) => ({ ...s, name: shelfLabel(s.name) }))}
           value={form.shelfId}
           onChange={(v) => update('shelfId', v)}
-          onAdd={() => addItem('shelves', 'shelfId')}
+          onAdd={form.bookcaseId === undefined ? undefined : () => addItem('رف', (n) => lib.addShelf(form.bookcaseId!, n), (v) => update('shelfId', v), nextName('رف', state.shelves.filter((s) => s.bookcaseId === form.bookcaseId)))}
         />
         <label className="field">
           <span>وصف</span>

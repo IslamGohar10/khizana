@@ -36,9 +36,10 @@ const COLUMNS: { title: string; width: number; value: (b: Book, name: (items: Na
   { title: 'دار النشر', width: 22, value: (b) => b.publisher },
   { title: 'رقم الطبعة', width: 12, value: (b) => b.edition },
   { title: 'عدد المجلدات', width: 12, value: (b) => b.volumes },
+  { title: 'عدد الصفحات', width: 12, value: (b) => b.pages },
   { title: 'حالة الكتاب', width: 12, value: (b) => statusLabel(b.status) },
-  { title: 'رقم المكتبة', width: 14, value: (b, n, s) => n(s.bookcases, b.bookcaseId) },
-  { title: 'رقم الرف', width: 12, value: (b, n, s) => n(s.shelves, b.shelfId) },
+  { title: 'الوحدة', width: 14, value: (b, n, s) => n(s.bookcases, b.bookcaseId) },
+  { title: 'الرف', width: 12, value: (b, n, s) => n(s.shelves, b.shelfId) },
   { title: 'وصف', width: 40, value: (b) => b.description },
   { title: 'تاريخ الإضافة', width: 14, value: (b) => formatDate(b.createdAt) },
 ];
@@ -102,7 +103,7 @@ export function buildXlsx(state: LibraryState): Uint8Array {
       `<styleSheet xmlns="${NS}">` +
       `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>` +
       `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
-      `<fill><patternFill patternType="solid"><fgColor rgb="FF1F4D3A"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FF263B33"/><bgColor indexed="64"/></patternFill></fill></fills>` +
       `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +

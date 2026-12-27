@@ -1,5 +1,7 @@
 import { useLibrary, useLibraryState } from '../app/context';
 import { Cover, formatDate, guarded, Header, Icon } from '../app/ui';
+import { ar } from '../lib/arabic';
+import { bookPlace } from '../lib/library';
 import { STATUSES } from '../lib/models';
 
 export function BookDetails({ id }: { id: number }) {
@@ -18,15 +20,14 @@ export function BookDetails({ id }: { id: number }) {
     );
   }
 
-  const name = (items: { id: number; name: string }[], itemId?: number) => items.find((i) => i.id === itemId)?.name;
-  const rows: [string, string | number | undefined][] = [
-    ['القسم', name(state.sections, book.sectionId)],
+  const rows: [string, string | undefined][] = [
+    ['القسم', state.sections.find((s) => s.id === book.sectionId)?.name],
     ['المحقق', book.editor],
     ['دار النشر', book.publisher],
-    ['رقم الطبعة', book.edition],
-    ['عدد المجلدات', book.volumes],
-    ['رقم المكتبة', name(state.bookcases, book.bookcaseId)],
-    ['رقم الرف', name(state.shelves, book.shelfId)],
+    ['رقم الطبعة', book.edition && ar(book.edition)],
+    ['عدد المجلدات', book.volumes ? ar(book.volumes) : undefined],
+    ['عدد الصفحات', book.pages ? ar(book.pages) : undefined],
+    ['المكان', bookPlace(state, book)],
   ];
 
   const remove = async () => {
@@ -54,7 +55,7 @@ export function BookDetails({ id }: { id: number }) {
         <h2 className="book-title">{book.title}</h2>
         <p className="book-author">{book.author}</p>
 
-        <div className="segmented" role="radiogroup" aria-label="حالة الكتاب">
+        <div className="segmented statuses" role="radiogroup" aria-label="حالة الكتاب">
           {STATUSES.map((s) => (
             <button
               key={s.value}

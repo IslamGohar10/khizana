@@ -28,7 +28,11 @@ if (import.meta.env.PROD && !native && 'serviceWorker' in navigator && location.
 if (native) NativeApp.addListener('backButton', ({ canGoBack }) => (canGoBack ? history.back() : NativeApp.exitApp()));
 
 const root = createRoot(document.getElementById('root')!);
-Library.open().then(
+const message = (text: string) => root.render(<p className="fatal">{text}</p>);
+Library.open('khizana', {
+  blocked: () => message('الخزانة مفتوحة في نافذة أخرى. أغلقها ليكتمل التحديث.'),
+  outdated: () => message('حُدّثت الخزانة في نافذة أخرى. أعد تحميل هذه الصفحة.'),
+}).then(
   (lib) =>
     root.render(
       <StrictMode>
@@ -37,5 +41,5 @@ Library.open().then(
         </LibraryContext.Provider>
       </StrictMode>,
     ),
-  (e) => root.render(<p className="fatal">تعذّر فتح قاعدة البيانات في هذا المتصفح: {String(e)}</p>),
+  (e) => message(`تعذّر فتح المكتبة. بياناتك لم تتغير. أعد فتح التطبيق، وإن تكرر الخطأ فأبلغ المطوّر: ${e}`),
 );

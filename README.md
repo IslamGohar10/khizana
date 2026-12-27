@@ -14,13 +14,15 @@ The library is stored in the browser on each device only, and clearing the brows
 
 | Feature | Status |
 |---|---|
-| Book list, search, filters (section, bookcase, shelf, status), sorting (newest, title, author) | Done |
-| Search ignores diacritics and treats أ/إ/آ/ا, ة/ه and ى/ي as the same letter. It covers title, author, المحقق and publisher. | Done |
+| Book list, search, filters (section, unit, shelf, status), sorting (newest, title, author) | Done |
+| Search ignores diacritics and treats أ/إ/آ/ا, ة/ه and ى/ي as the same letter, and ١٢٣ as 123. It covers title, author, المحقق and publisher. | Done |
 | Add, edit and delete books. Required fields, duplicate warning, and a prompt before leaving with unsaved changes | Done |
 | One cover image per book from the camera or gallery. It's resized to at most 1200×1600, with a small thumbnail for the list. | Done |
-| Sections, bookcases and shelves: add, rename, and delete only when no book uses them. Near-duplicate names are blocked. | Done |
+| Sections: add, rename, and delete only when no book uses them. Near-duplicate names are blocked. | Done |
+| Units (وحدات), each with its own shelves (أرفف): a map with book counts, the books on each shelf, add, rename, and delete when empty | Done |
+| Page count, and four statuses: غير مقروء, قيد القراءة, تم تصفحه, مقروء | Done |
 | Light, dark and automatic themes. Amiri and Cairo fonts are bundled, so they work offline. | Done |
-| Statistics: totals (books, volumes, covers), by status, by section, by bookcase | Done |
+| Statistics: totals (books, volumes, covers), by status, by section, by unit | Done |
 | Excel export (.xlsx, right-to-left, frozen header, filters) | Done |
 | Backup: a ZIP with `data.json` and all cover images | Done |
 | Restore **merges** into the current library: books with the same title and author are skipped, and lists are matched by name. Running it again after an interruption is safe. | Done |
@@ -78,12 +80,13 @@ In the app, backups and Excel files open Android's share menu, where you can sav
 
 - `src/lib/arabic.ts`: `normalizeArabic()`. Every search and every stored search field goes through it.
 - `src/lib/library.ts`: pure functions for search, filtering, sorting, the duplicate check and name checks.
-- `src/lib/store.ts`: `Library`, the IndexedDB storage (database `khizana`, version 1) plus an in-memory copy that the screens read.
-- `src/lib/library.test.ts`: tests for the code above, using `fake-indexeddb`.
+- `src/lib/store.ts`: `Library`, the IndexedDB storage (database `khizana`; the version is `DB_VERSION` in `upgrade.ts`) plus an in-memory copy that the screens read.
+- `src/lib/upgrade.ts`: converts data saved by older versions. The database upgrade and the restore of old backups both use it.
+- `src/lib/*.test.ts`: tests, using `fake-indexeddb`.
 - `src/app/`: the hash router (`#/book/12`), React context, shared UI, image resizing and the theme.
 - `src/lib/backup.ts`: backup (writes a ZIP with no compression) and restore (merge, with every field validated).
 - `src/lib/excel.ts`: builds the .xlsx file directly as XML in a ZIP.
-- `src/screens/`: the books list, details, form, statistics, list management and settings screens.
+- `src/screens/`: the books list, details, form, shelves, sections, statistics and settings screens.
 - `public/sw.js`: the offline cache. It answers from the cache first and updates in the background, so a new version appears the launch after it was downloaded.
 - `.github/workflows/deploy.yml`: tests, builds and publishes to GitHub Pages on every push to `main`.
 - `.github/workflows/android.yml`: builds the signed APK and creates a GitHub release for each `v*` tag.
@@ -92,6 +95,7 @@ In the app, backups and Excel files open Android's share menu, where you can sav
 Conventions: all text the user sees is Arabic. Use logical CSS properties (`inset-inline`, `padding-inline`, and so on) so the right-to-left layout holds. Show errors to the user by throwing `UserFacingError` from code that runs through `guarded()`.
 
 ### Changing the stored data later
-1. Increase the version number in `Library.open` (`openDB(name, 1, …)`).
-2. Add the upgrade steps in `upgrade(db, oldVersion)` for existing users.
-3. Add a test.
+1. Increase `DB_VERSION` in `src/lib/upgrade.ts`.
+2. Add an `if (oldVersion < N)` step in `upgradeDb`. Never change a step that has been published.
+3. If backups change too, increase `version` in `src/lib/backup.ts` and keep accepting the older versions.
+4. Add a test that starts from the old data.

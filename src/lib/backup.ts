@@ -2,8 +2,10 @@
 // الملفات مخزنة بلا ضغط (الصور JPEG مضغوطة أصلاً)، فتُقرأ كل صورة مباشرة من الملف عند الاستعادة دون تحميل النسخة كلها في الذاكرة.
 import { inflateSync, strFromU8, strToU8, Zip, ZipPassThrough } from 'fflate';
 import { normalizeArabic } from './arabic';
-import { LIST_KINDS, UserFacingError, type Book, type ListKind, type NamedItem, type Status } from './models';
+import { STATUSES, UserFacingError, type Book, type NamedItem, type Shelf } from './models';
 import type { ImageChange, Library } from './store';
+import { nameKey } from './library';
+import { convertShelves, renorm } from './upgrade';
 
 export const BACKUP_FORMAT = 'khizana-backup';
 const DATA_FILE = 'data.json';
@@ -11,11 +13,12 @@ const imagePath = (key: string) => `images/${key}.jpg`;
 
 export interface BackupData {
   format: typeof BACKUP_FORMAT;
-  version: 1;
+  /** 1: الرفوف قائمة واحدة مشتركة. 2: لكل وحدة رفوفها. */
+  version: 2;
   exportedAt: number;
   sections: NamedItem[];
   bookcases: NamedItem[];
-  shelves: NamedItem[];
+  shelves: Shelf[];
   books: Book[];
 }
 
@@ -25,7 +28,7 @@ export async function createBackup(lib: Library): Promise<Blob> {
   const state = lib.getState();
   const data: BackupData = {
     format: BACKUP_FORMAT,
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
     sections: state.sections,
     bookcases: state.bookcases,
@@ -118,13 +121,15 @@ export async function readZip(file: Blob): Promise<Map<string, EntryReader>> {
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : undefined);
+const positive = (v: unknown) => ((int(v) ?? 0) > 0 ? int(v) : undefined);
+type RawBook = Record<string, unknown> & { bookcaseId?: number; shelfId?: number };
 
-function parseItems(v: unknown): { id: number; name: string }[] {
+function parseItems(v: unknown): { id: number; name: string; bookcaseId?: number }[] {
   if (!Array.isArray(v)) throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
   return v.flatMap((i) => {
     const id = int(i?.id);
     const name = str(i?.name);
-    return id !== undefined && name ? [{ id, name }] : [];
+    return id !== undefined && name ? [{ id, name, bookcaseId: int(i.bookcaseId) }] : [];
   });
 }
 
@@ -148,24 +153,37 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
   }
   if (raw?.format !== BACKUP_FORMAT) throw new UserFacingError('الملف ليس نسخة احتياطية من الخزانة الجوهرية');
-  if (raw.version !== 1) throw new UserFacingError('هذه النسخة الاحتياطية من إصدار أحدث من التطبيق');
+  if (raw.version !== 1 && raw.version !== 2) throw new UserFacingError('هذه النسخة الاحتياطية من إصدار أحدث من التطبيق');
   if (!Array.isArray(raw.books)) throw new UserFacingError('الملف ليس نسخة احتياطية صالحة');
 
   const summary: ImportSummary = { added: 0, duplicates: 0, invalid: 0, listsCreated: 0 };
 
-  // القوائم: تُطابق بالاسم بعد التوحيد، وما لا يوجد يُضاف
-  const idMap = {} as Record<ListKind, Map<number, number>>;
-  for (const kind of LIST_KINDS) {
-    idMap[kind] = new Map();
-    for (const item of parseItems(raw[kind])) {
-      const existing = lib.getState()[kind].find((i) => i.nameNorm === normalizeArabic(item.name));
-      if (existing) idMap[kind].set(item.id, existing.id);
-      else {
-        idMap[kind].set(item.id, await lib.addItem(kind, item.name));
-        summary.listsCreated++;
-      }
-    }
+  let sections = parseItems(raw.sections);
+  let bookcases = parseItems(raw.bookcases);
+  let shelves = parseItems(raw.shelves);
+  let books = (raw.books as (Record<string, unknown> | null)[]).map((b) => ({ ...b, bookcaseId: int(b?.bookcaseId), shelfId: int(b?.shelfId) }) as RawBook);
+  if (raw.version === 1) {
+    sections = renorm('sections', sections);
+    ({ bookcases, shelves, books } = convertShelves(renorm('bookcases', bookcases), renorm('shelves', shelves), books));
   }
+
+  // القوائم: تُطابق بالاسم بعد التوحيد، وما لا يوجد يُضاف
+  const mapItems = async (items: typeof sections, find: (i: (typeof sections)[0]) => NamedItem | undefined, add: (i: (typeof sections)[0]) => Promise<number>) => {
+    const ids = new Map<number | undefined, number>();
+    for (const item of items) {
+      const existing = find(item);
+      if (!existing) summary.listsCreated++;
+      ids.set(item.id, existing ? existing.id : await add(item));
+    }
+    return ids;
+  };
+  const sectionIds = await mapItems(sections, (i) => lib.getState().sections.find((s) => nameKey('sections', s.name) === nameKey('sections', i.name)), (i) => lib.addSection(i.name));
+  const unitIds = await mapItems(bookcases, (i) => lib.getState().bookcases.find((u) => nameKey('bookcases', u.name) === nameKey('bookcases', i.name)), (i) => lib.addUnit(i.name));
+  const shelfIds = await mapItems(
+    shelves.filter((s) => unitIds.has(s.bookcaseId)),
+    (i) => lib.getState().shelves.find((s) => nameKey('shelves', s.name) === nameKey('shelves', i.name) && s.bookcaseId === unitIds.get(i.bookcaseId)),
+    (i) => lib.addShelf(unitIds.get(i.bookcaseId)!, i.name),
+  );
 
   // عدد الموجود من كل عنوان+مؤلف: تُتخطّى من النسخة نسخٌ بعدده فقط، فتبقى الطبعات المتعددة المحفوظة عمداً
   // وتكون إعادة الاستعادة بعد انقطاعها آمنة
@@ -174,10 +192,10 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
     const k = `${b.titleNorm}\u0000${b.authorNorm}`;
     existing.set(k, (existing.get(k) ?? 0) + 1);
   }
-  for (const b of raw.books as Record<string, unknown>[]) {
-    const title = str(b?.title);
-    const author = str(b?.author);
-    const sectionId = idMap.sections.get(int(b?.sectionId) ?? NaN);
+  for (const b of books) {
+    const title = str(b.title);
+    const author = str(b.author);
+    const sectionId = sectionIds.get(int(b.sectionId));
     if (!title || !author || sectionId === undefined) {
       summary.invalid++;
       continue;
@@ -197,7 +215,6 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
       const thumb = zip.get(imagePath(`${imageId}-t`));
       if (full && thumb) image = { kind: 'new', full: await full(), thumb: await thumb() };
     }
-    const volumes = int(b.volumes);
     const status = int(b.status);
     const createdAt = int(b.createdAt);
     await lib.saveBook(
@@ -208,10 +225,11 @@ export async function restoreBackup(lib: Library, file: Blob): Promise<ImportSum
         editor: str(b.editor),
         publisher: str(b.publisher),
         edition: str(b.edition),
-        volumes: volumes !== undefined && volumes > 0 ? volumes : undefined,
-        status: status === 1 || status === 2 ? (status as Status) : 0,
-        bookcaseId: idMap.bookcases.get(int(b.bookcaseId) ?? NaN),
-        shelfId: idMap.shelves.get(int(b.shelfId) ?? NaN),
+        volumes: positive(b.volumes),
+        pages: positive(b.pages),
+        status: STATUSES.find((s) => s.value === status)?.value ?? 0,
+        bookcaseId: unitIds.get(b.bookcaseId),
+        shelfId: shelfIds.get(b.shelfId),
         description: str(b.description),
       },
       image,

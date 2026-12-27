@@ -1,20 +1,20 @@
 /** خطأ يُعرض نصه للمستخدم كما هو. */
 export class UserFacingError extends Error {}
 
-/** 0 غير مقروء، 1 تم تصفحه، 2 مقروء. */
-export type Status = 0 | 1 | 2;
+/** القيم مخزنة فلا تتغير؛ ترتيب العرض من STATUSES. */
+export type Status = 0 | 1 | 2 | 3;
 export const STATUSES: { value: Status; label: string }[] = [
   { value: 0, label: 'غير مقروء' },
+  { value: 3, label: 'قيد القراءة' },
   { value: 1, label: 'تم تصفحه' },
   { value: 2, label: 'مقروء' },
 ];
-export const statusLabel = (s: Status) => STATUSES[s].label;
+export const statusLabel = (s: Status) => STATUSES.find((x) => x.value === s)!.label;
 
 export type ListKind = 'sections' | 'bookcases' | 'shelves';
-export const LIST_KINDS: ListKind[] = ['sections', 'bookcases', 'shelves'];
 export const LIST_INFO: Record<ListKind, { singular: string; plural: string; field: 'sectionId' | 'bookcaseId' | 'shelfId' }> = {
   sections: { singular: 'القسم', plural: 'الأقسام', field: 'sectionId' },
-  bookcases: { singular: 'المكتبة', plural: 'المكتبات', field: 'bookcaseId' },
+  bookcases: { singular: 'الوحدة', plural: 'الوحدات', field: 'bookcaseId' },
   shelves: { singular: 'الرف', plural: 'الرفوف', field: 'shelfId' },
 };
 
@@ -22,6 +22,11 @@ export interface NamedItem {
   id: number;
   name: string;
   nameNorm: string;
+}
+
+/** رف داخل وحدة. */
+export interface Shelf extends NamedItem {
+  bookcaseId: number;
 }
 
 /** ما يدخله المستخدم في النموذج. */
@@ -34,6 +39,8 @@ export interface BookInput {
   publisher?: string;
   edition?: string;
   volumes?: number;
+  /** مجموع صفحات كل المجلدات. */
+  pages?: number;
   status: Status;
   bookcaseId?: number;
   shelfId?: number;

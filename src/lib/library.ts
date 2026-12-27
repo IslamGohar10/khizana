@@ -1,8 +1,8 @@
 // منطق البحث والتصفية والتحقق، على البيانات المحمّلة في الذاكرة.
-import { normalizeArabic, searchTokens } from './arabic';
-import { LIST_INFO, UserFacingError, type Book, type BookFilter, type BookSort, type ListKind, type NamedItem } from './models';
+import { ar, normalizeArabic, searchTokens } from './arabic';
+import { LIST_INFO, UserFacingError, type Book, type BookFilter, type BookSort, type ListKind, type NamedItem, type Shelf } from './models';
 
-const collator = new Intl.Collator('ar');
+const collator = new Intl.Collator('ar', { numeric: true }); // رف 2 قبل رف 10
 
 export function queryBooks(books: Book[], query: string, filter: BookFilter, sort: BookSort): Book[] {
   const tokens = searchTokens(query);
@@ -37,8 +37,8 @@ export function hasDuplicate(books: Book[], title: string, author: string, exclu
 export function checkName(kind: ListKind, items: NamedItem[], name: string, exceptId?: number): string {
   const n = name.trim();
   if (!n) throw new UserFacingError('الاسم مطلوب');
-  const norm = normalizeArabic(n);
-  const same = items.find((i) => i.id !== exceptId && i.nameNorm === norm);
+  const key = nameKey(kind, n);
+  const same = items.find((i) => i.id !== exceptId && nameKey(kind, i.name) === key);
   if (same) throw new UserFacingError(`«${same.name}» موجود بالفعل في ${LIST_INFO[kind].plural}`);
   return n;
 }
@@ -46,7 +46,22 @@ export function checkName(kind: ListKind, items: NamedItem[], name: string, exce
 export const usageCount = (books: Book[], kind: ListKind, id: number) =>
   books.filter((b) => b[LIST_INFO[kind].field] === id).length;
 
-export const sortItems = (items: NamedItem[]) => [...items].sort((a, b) => collator.compare(a.nameNorm, b.nameNorm));
+export const sortItems = <T extends NamedItem>(items: T[]) => [...items].sort((a, b) => collator.compare(a.nameNorm, b.nameNorm));
+
+/** اسم الوحدة أو الرف للعرض. من سمّاها رقماً فقط يراها «وحدة ١» و«رف ١». */
+export const unitLabel = (name: string) => (/^\d+$/.test(normalizeArabic(name)) ? `وحدة ${ar(name)}` : ar(name));
+export const shelfLabel = (name: string) => (/^\d+$/.test(normalizeArabic(name)) ? `رف ${ar(name)}` : ar(name));
+
+/** ما تُقارن به الأسماء: «1» و«وحدة ١» يظهران للمستخدم اسماً واحداً، فهما اسم واحد. */
+export const nameKey = (kind: ListKind, name: string) =>
+  normalizeArabic(kind === 'bookcases' ? unitLabel(name) : kind === 'shelves' ? shelfLabel(name) : name);
+
+/** مكان الكتاب مثل «وحدة ١، رف ٣» (النقطة الوسطى · تشبه الصفر العربي)، أو undefined إن لم يُحدَّد. */
+export function bookPlace(s: { bookcases: NamedItem[]; shelves: Shelf[] }, b: { bookcaseId?: number; shelfId?: number }) {
+  const unit = s.bookcases.find((u) => u.id === b.bookcaseId);
+  const shelf = s.shelves.find((x) => x.id === b.shelfId);
+  return unit && [unitLabel(unit.name), shelf && shelfLabel(shelf.name)].filter(Boolean).join('، ');
+}
 
 export interface Stats {
   books: number;
@@ -72,9 +87,9 @@ export function computeStats(books: Book[], sections: NamedItem[], bookcases: Na
     books: books.length,
     volumes: books.reduce((n, b) => n + (b.volumes ?? 1), 0),
     withCover: books.filter((b) => b.imageId).length,
-    byStatus: [0, 1, 2].map((s) => books.filter((b) => b.status === s).length),
+    byStatus: [0, 1, 2, 3].map((s) => books.filter((b) => b.status === s).length),
     bySection: group(sections, 'sectionId', 'بلا قسم'),
-    byBookcase: group(bookcases, 'bookcaseId', 'بلا مكتبة'),
+    byBookcase: group(bookcases, 'bookcaseId', 'بلا وحدة'),
   };
 }
 

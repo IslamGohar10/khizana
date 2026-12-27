@@ -1,14 +1,17 @@
 :root {
-  --green: #1f4d3a;
-  --gold: #c9a227;
-  --bg: #faf6ec;
+  --green: #263b33;
+  --gold: #a57b4f;
+  --shelf: #e8dfca;
+  --reading: #1d5c36;
+  --reading-soft: #e1efe5;
+  --bg: #f5f3ec;
   --surface: #ffffff;
   --text: #1d2420;
-  --muted: #6b716d;
-  --border: #e3dccb;
+  --muted: #5f655f;
+  --border: #e2dccd;
   --primary: var(--green);
   --on-primary: #ffffff;
-  --primary-soft: #e3ece7;
+  --primary-soft: #e6ebe8;
   --danger: #b3261e;
   --bar: var(--green);
   --on-bar: #ffffff;
@@ -17,6 +20,10 @@
 
 /* الوضع الداكن: يدوي أو تلقائي حسب إعداد الجهاز */
 :root[data-theme='dark'] {
+  --shelf: #2f3a30;
+  --reading: #8fd0a6;
+  --reading-soft: #1d3527;
+  --gold: #cfa678;
   --bg: #121815;
   --surface: #1b2420;
   --text: #e8ebe8;
@@ -32,7 +39,11 @@
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] {
-    --bg: #121815;
+    --shelf: #2f3a30;
+  --reading: #8fd0a6;
+  --reading-soft: #1d3527;
+  --gold: #cfa678;
+  --bg: #121815;
     --surface: #1b2420;
     --text: #e8ebe8;
     --muted: #9aa39e;
@@ -117,12 +128,10 @@ h3 {
   padding-top: max(4px, env(safe-area-inset-top));
   background: var(--bar);
   color: var(--on-bar);
-  border-bottom: 3px solid var(--gold);
 }
 .appbar h1 {
   flex: 1;
-  font-family: 'Amiri', serif;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
   padding-inline: 8px;
   white-space: nowrap;
@@ -193,6 +202,7 @@ h3 {
   border-radius: 9px;
   background: var(--gold);
   color: #1d2420;
+  text-align: center;
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 18px;
@@ -205,7 +215,7 @@ h3 {
   min-height: 44px;
   padding: 8px 20px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 12px;
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 700;
@@ -214,6 +224,11 @@ h3 {
 .btn.wide {
   width: 100%;
   margin-top: 8px;
+}
+.btn.outline {
+  background: none;
+  color: var(--primary);
+  border: 1px solid currentColor;
 }
 .btn:disabled {
   opacity: 0.6;
@@ -243,9 +258,11 @@ h3 {
   align-items: center;
   gap: 6px;
   padding: 12px 20px;
-  border-radius: 16px;
-  background: var(--gold);
-  color: #1d2420;
+  border: 0;
+  border-radius: 26px;
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
   font-weight: 700;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
 }
@@ -310,20 +327,33 @@ h3 {
   margin: 0;
   padding: 0;
 }
+.book-list,
+.item-list:has(+ .fab) {
+  padding-bottom: 72px; /* الزر العائم لا يغطي آخر صف */
+}
 .book-list li {
   /* يتخطى رسم الصفوف خارج الشاشة: القائمة تبقى سريعة مع آلاف الكتب */
   content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
-  border-bottom: 1px solid var(--border);
+  contain-intrinsic-size: auto 112px;
+  padding: 5px 12px;
 }
 .book-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
 }
 .book-row:hover {
   background: var(--primary-soft);
+}
+.book-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
 }
 .book-text {
   flex: 1;
@@ -337,31 +367,33 @@ h3 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.book-text span {
+.book-text > span,
+.book-meta span:last-child {
   font-size: 0.85rem;
   color: var(--muted);
 }
 .chip {
   flex: none;
-  padding: 1px 10px;
+  padding: 2px 10px;
   border-radius: 12px;
-  border: 1px solid;
   font-size: 0.75rem;
   font-weight: 600;
 }
 .status-0 {
-  border-color: var(--muted);
   color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
 }
 .status-1 {
-  border-color: var(--gold);
-  color: #8a6d10;
-  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  color: #74502b;
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
 }
 .status-2 {
-  border-color: var(--primary);
   color: var(--primary);
   background: var(--primary-soft);
+}
+.status-3 {
+  color: var(--reading);
+  background: var(--reading-soft);
 }
 :root[data-theme='dark'] .status-1 {
   color: var(--gold);
@@ -403,8 +435,8 @@ h3 {
   object-fit: cover;
 }
 .cover.small {
-  width: 42px;
-  height: 58px;
+  width: 48px;
+  height: 67px;
 }
 .cover.large {
   width: 160px;
@@ -415,6 +447,79 @@ h3 {
 .cover.large .icon {
   width: 64px;
   height: 64px;
+}
+
+/* ---------- مكتبتي ---------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 12px 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--border);
+}
+.tabs a {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 9px;
+  font-size: 0.9rem;
+}
+.tabs a[aria-current] {
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+}
+.units {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: start;
+  padding: 12px 12px 80px; /* الزر العائم لا يغطي آخر وحدة */
+}
+.unit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.unit header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.unit h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.unit .icon-btn {
+  flex: none;
+  color: var(--gold);
+}
+.unit .icon-btn .icon {
+  width: 18px;
+}
+.shelf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--shelf);
+  font-size: 0.88rem;
+}
+.shelf:hover {
+  outline: 2px solid var(--gold);
+}
+.shelf span:first-child {
+  overflow-wrap: anywhere;
 }
 
 /* ---------- التفاصيل ---------- */
@@ -464,6 +569,23 @@ h3 {
   background: var(--primary-soft);
   color: var(--primary);
   font-weight: 700;
+}
+.segmented.statuses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.segmented.statuses button {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.segmented.statuses button.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
 }
 .segmented .icon {
   width: 18px;
@@ -668,7 +790,6 @@ h3 {
   padding: 14px 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-top: 3px solid var(--gold);
   border-radius: 12px;
 }
 .tile strong {
@@ -710,6 +831,9 @@ h3 {
 }
 .status-fill-1 {
   background: var(--gold);
+}
+.status-fill-3 {
+  background: var(--reading);
 }
 
 /* ---------- رسائل ---------- */

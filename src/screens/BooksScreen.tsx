@@ -1,7 +1,8 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useLibraryState } from '../app/context';
-import { Cover, Header, Icon, ItemSelect, StatusChip } from '../app/ui';
-import { activeFilterCount, queryBooks } from '../lib/library';
+import { BookList, Header, Icon, ItemSelect, LibraryTabs } from '../app/ui';
+import { ar } from '../lib/arabic';
+import { activeFilterCount, queryBooks, shelfLabel, unitLabel } from '../lib/library';
 import { SORTS, STATUSES, type BookFilter, type BookSort, type Status } from '../lib/models';
 
 export interface BrowseState {
@@ -15,7 +16,6 @@ export function BooksScreen({ browse, setBrowse }: { browse: BrowseState; setBro
   const { query, filter, sort } = browse;
   const deferredQuery = useDeferredValue(query);
   const books = useMemo(() => queryBooks(state.books, deferredQuery, filter, sort), [state.books, deferredQuery, filter, sort]);
-  const sectionNames = useMemo(() => new Map(state.sections.map((s) => [s.id, s.name])), [state.sections]);
   const active = activeFilterCount(filter);
   const [showFilter, setShowFilter] = useState(active > 0);
   const setFilter = (patch: BookFilter) => setBrowse({ ...browse, filter: { ...filter, ...patch } });
@@ -23,7 +23,7 @@ export function BooksScreen({ browse, setBrowse }: { browse: BrowseState; setBro
 
   return (
     <>
-      <Header title="الخزانة الجوهرية">
+      <Header title="مكتبتي">
         <button
           className={`icon-btn ${showFilter ? 'on' : ''}`}
           onClick={() => setShowFilter(!showFilter)}
@@ -32,10 +32,11 @@ export function BooksScreen({ browse, setBrowse }: { browse: BrowseState; setBro
           title="تصفية"
         >
           <Icon name="filter" />
-          {active > 0 && <span className="badge">{active}</span>}
+          {active > 0 && <span className="badge">{ar(active)}</span>}
         </button>
       </Header>
 
+      <LibraryTabs active="books" />
       <div className="toolbar">
         <label className="search">
           <Icon name="search" />
@@ -64,8 +65,10 @@ export function BooksScreen({ browse, setBrowse }: { browse: BrowseState; setBro
       {showFilter && (
         <section className="filter-panel" aria-label="التصفية">
           <ItemSelect label="القسم" noneLabel="الكل" items={state.sections} value={filter.sectionId} onChange={(sectionId) => setFilter({ sectionId })} />
-          <ItemSelect label="المكتبة" noneLabel="الكل" items={state.bookcases} value={filter.bookcaseId} onChange={(bookcaseId) => setFilter({ bookcaseId })} />
-          <ItemSelect label="الرف" noneLabel="الكل" items={state.shelves} value={filter.shelfId} onChange={(shelfId) => setFilter({ shelfId })} />
+          <ItemSelect label="الوحدة" noneLabel="الكل" items={state.bookcases.map((u) => ({ ...u, name: unitLabel(u.name) }))} value={filter.bookcaseId} onChange={(bookcaseId) => setFilter({ bookcaseId, shelfId: undefined })} />
+          {filter.bookcaseId !== undefined && (
+            <ItemSelect label="الرف" noneLabel="الكل" items={state.shelves.filter((s) => s.bookcaseId === filter.bookcaseId).map((s) => ({ ...s, name: shelfLabel(s.name) }))} value={filter.shelfId} onChange={(shelfId) => setFilter({ shelfId })} />
+          )}
           <label className="field">
             <span>حالة الكتاب</span>
             <select
@@ -107,24 +110,9 @@ export function BooksScreen({ browse, setBrowse }: { browse: BrowseState; setBro
       ) : (
         <>
           <p className="count">
-            {books.length} من {state.books.length} كتاب
+            {ar(books.length)} من {ar(state.books.length)} كتاب
           </p>
-          <ul className="book-list">
-            {books.map((b) => (
-              <li key={b.id}>
-                <a href={`#/book/${b.id}`} className="book-row">
-                  <Cover imageId={b.imageId} thumb className="small" />
-                  <div className="book-text">
-                    <strong>{b.title}</strong>
-                    <span>
-                      {b.author} · {sectionNames.get(b.sectionId)}
-                    </span>
-                  </div>
-                  <StatusChip status={b.status} />
-                </a>
-              </li>
-            ))}
-          </ul>
+          <BookList books={books} />
         </>
       )}
 
